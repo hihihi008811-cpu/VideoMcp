@@ -1,0 +1,50 @@
+name: Unpack and check
+
+# Upload a VideoMCP ZIP to the top of the repository. This unpacks it, commits
+# the files, then type-checks, tests and builds them.
+on:
+  push:
+    paths: ['*.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Unpack ZIP files
+        run: |
+          shopt -s nullglob
+          for archive in *.zip; do
+            # GitHub does not let a workflow change workflow files.
+            unzip -o "$archive" -x '.github/workflows/*' || [ $? -eq 11 ]
+            rm "$archive"
+          done
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install packages
+        run: npm install
+
+      - name: Commit the files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Unpack VideoMCP files"
+          git push
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
