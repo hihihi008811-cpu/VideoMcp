@@ -1,0 +1,71 @@
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { FEATURES, type Status } from '../../shared/api';
+import type { AppContext } from './env';
+import { ApiError } from './lib/http';
+import { accountRoutes } from './routes/account';
+import { authRoutes } from './routes/auth';
+import { projectRoutes } from './routes/projects';
+
+export const app = new Hono<AppContext>();
+
+app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'no-store');
+  c.header('X-Content-Type-Options', 'nosniff');
+});
+
+// CSRF protection: state-changing requests must come from this site's own pages.
+app.use('/api/*', async (c, next) => {
+  const safe = ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
+  if (!safe && c.req.header('origin') !== new URL(c.req.url).origin) {
+    throw new ApiError(403, 'bad_origin', 'This request came from another site.');
+  }
+  await next();
+});
+
+app.use(
+  '/api/*',
+  bodyLimit({
+    maxSize: 16 * 1024,
+    onError: () => {
+      throw new ApiError(413, 'too_large', 'The request is too large.');
+    },
+  }),
+);
+
+app.get('/api/health', async (c) => {
+  // Fails if migrations have not been applied.
+  const database = await c.env.DB.prepare('SELECT COUNT(*) FROM users')
+    .first()
+    .then(() => true)
+    .catch(() => false);
+  const authConfigured = (c.env.AUTH_PEPPER?.length ?? 0) >= 32;
+  return c.json({ ok: database && authConfigured, database, authConfigured });
+});
+
+app.get('/api/status', (c) => {
+  const status: Status = {
+    configured: (c.env.AUTH_PEPPER?.length ?? 0) >= 32,
+    inviteRequired: Boolean(c.env.INVITE_CODE),
+    features: FEATURES,
+  };
+  return c.json(status);
+});
+
+app.route('/api/auth', authRoutes);
+app.route('/api/projects', projectRoutes);
+app.route('/api/account', accountRoutes);
+
+app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found.' } }, 404));
+
+app.onError((error, c) => {
+  if (error instanceof ApiError) {
+    return c.json({ error: { code: error.code, message: error.message } }, error.status);
+  }
+  console.error(error);
+  return c.json(
+    { error: { code: 'server_error', message: 'The server hit an error. Try again.' } },
+    500,
+  );
+});

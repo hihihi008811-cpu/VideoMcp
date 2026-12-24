@@ -1,0 +1,99 @@
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import type { User } from '../../../shared/api';
+import { cleanName, isClientKey, isEmail, normalizeEmail } from '../../../shared/validation';
+import type { AppContext } from '../env';
+import { constantTimeEqual, hmac, sha256 } from '../lib/crypto';
+import { ApiError, now, readJson } from '../lib/http';
+import { hashClientKey, requirePepper, verifyClientKey } from '../lib/password';
+import { rateLimit } from '../lib/rateLimit';
+import { createSession, destroySession, requireUser } from '../lib/session';
+
+export const authRoutes = new Hono<AppContext>();
+
+/** A keyed hash of the caller's address, so raw IPs are never stored. */
+function ipKey(c: Context<AppContext>, pepper: string) {
+  return hmac(pepper, `ip:${c.req.header('cf-connecting-ip') ?? 'unknown'}`);
+}
+
+function readCredentials(body: Record<string, unknown>) {
+  const email = typeof body.email === 'string' ? normalizeEmail(body.email) : '';
+  if (!isEmail(email)) throw new ApiError(400, 'invalid_email', 'Enter a valid email address.');
+  if (!isClientKey(body.clientKey)) {
+    throw new ApiError(400, 'invalid_key', 'The password could not be processed. Reload the page.');
+  }
+  return { email, clientKey: body.clientKey };
+}
+
+authRoutes.post('/register', async (c) => {
+  const pepper = requirePepper(c.env);
+  const body = await readJson(c);
+  await rateLimit(c.env.DB, `register:${await ipKey(c, pepper)}`, 5, 3600);
+
+  if (c.env.INVITE_CODE) {
+    const given = typeof body.inviteCode === 'string' ? body.inviteCode : '';
+    // Compare digests so the check does not reveal the code's length.
+    if (!constantTimeEqual(await sha256(given), await sha256(c.env.INVITE_CODE))) {
+      throw new ApiError(403, 'invalid_invite', 'That invite code is not correct.');
+    }
+  }
+
+  const { email, clientKey } = readCredentials(body);
+  const displayName = cleanName(body.displayName);
+  if (!displayName) throw new ApiError(400, 'invalid_name', 'Enter a name of 1 to 80 characters.');
+
+  const { salt, hash } = await hashClientKey(pepper, clientKey);
+  const id = crypto.randomUUID();
+  const created = now();
+  const inserted = await c.env.DB.prepare(
+    `INSERT INTO users (id, email, display_name, password_hash, password_salt, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (email) DO NOTHING
+     RETURNING id`,
+  )
+    .bind(id, email, displayName, hash, salt, created, created)
+    .first();
+  if (!inserted) {
+    throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
+  }
+
+  await createSession(c, id);
+  const user: User = { id, email, displayName, role: 'user' };
+  return c.json({ user }, 201);
+});
+
+authRoutes.post('/login', async (c) => {
+  const pepper = requirePepper(c.env);
+  const { email, clientKey } = readCredentials(await readJson(c));
+  await rateLimit(c.env.DB, `login-ip:${await ipKey(c, pepper)}`, 20, 900);
+  await rateLimit(c.env.DB, `login-email:${await hmac(pepper, `email:${email}`)}`, 10, 900);
+
+  const row = await c.env.DB.prepare(
+    `SELECT id, email, display_name AS displayName, role, password_hash AS hash, password_salt AS salt
+     FROM users WHERE email = ? AND status = 'active'`,
+  )
+    .bind(email)
+    .first<User & { hash: string; salt: string }>();
+
+  // Run the same work for unknown emails so both failures look alike.
+  const valid = await verifyClientKey(pepper, clientKey, row?.salt ?? 'none', row?.hash ?? '');
+  if (!row || !valid) {
+    throw new ApiError(401, 'bad_credentials', 'Email or password is incorrect.');
+  }
+
+  await createSession(c, row.id);
+  const user: User = {
+    id: row.id,
+    email: row.email,
+    displayName: row.displayName,
+    role: row.role,
+  };
+  return c.json({ user });
+});
+
+authRoutes.post('/logout', async (c) => {
+  await destroySession(c);
+  return c.json({ ok: true });
+});
+
+authRoutes.get('/me', requireUser, (c) => c.json({ user: c.get('user') }));

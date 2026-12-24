@@ -1,0 +1,11 @@
+# Cloudflare's environment variable file for local development.
+# Copy to .dev.vars. In production add these as Worker "Secrets" instead.
+
+# Required. At least 32 random characters. Changing it later invalidates every password.
+AUTH_PEPPER=replace-with-at-least-32-random-characters
+
+# Optional. When set, creating an account requires this code.
+INVITE_CODE=
+
+# Build variable (Cloudflare build settings, not a Worker secret):
+# D1_DATABASE_ID=

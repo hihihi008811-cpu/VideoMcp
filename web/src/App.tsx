@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+import type { User } from '../../shared/api';
+import { api, errorText, RequestError } from './api';
+import { ErrorText, Layout } from './components';
+import { AuthPage } from './pages/AuthPage';
+import { Dashboard } from './pages/Dashboard';
+import { Docs } from './pages/Docs';
+import { Landing } from './pages/Landing';
+import { Projects } from './pages/Projects';
+import { Settings } from './pages/Settings';
+import { Link, navigate, usePath } from './router';
+
+const PRIVATE = ['/dashboard', '/projects', '/settings'];
+
+export function App() {
+  const path = usePath();
+  // undefined: still checking. null: signed out.
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    api<{ user: User }>('/auth/me').then(
+      (data) => setUser(data.user),
+      (error) => {
+        if (error instanceof RequestError && error.status === 401) setUser(null);
+        else setLoadError(errorText(error));
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    if (user === null && PRIVATE.includes(path)) navigate('/login');
+    if (user && (path === '/login' || path === '/register')) navigate('/dashboard');
+  }, [user, path]);
+
+  if (user === undefined) {
+    return (
+      <Layout user={null}>
+        {loadError ? <ErrorText>{loadError}</ErrorText> : <p className="muted">Loading…</p>}
+      </Layout>
+    );
+  }
+
+  function page() {
+    if (path === '/') return <Landing signedIn={Boolean(user)} />;
+    if (path === '/docs') return <Docs />;
+    if (path === '/login' || path === '/register') {
+      return <AuthPage key={path} mode={path === '/login' ? 'login' : 'register'} onUser={setUser} />;
+    }
+    if (PRIVATE.includes(path)) {
+      if (!user) return null;
+      if (path === '/dashboard') return <Dashboard user={user} />;
+      if (path === '/projects') return <Projects />;
+      return <Settings user={user} onUser={setUser} />;
+    }
+    return (
+      <>
+        <h1>Page not found</h1>
+        <Link to="/">Go to the start page</Link>
+      </>
+    );
+  }
+
+  return <Layout user={user}>{page()}</Layout>;
+}
