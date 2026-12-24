@@ -66,13 +66,13 @@ test('prices are proportional and rounded up per operation', async () => {
   const rates = new Map((await getRates(d1)).map((rate) => [rate.operation, rate]));
   const price = (operation: string, quantity?: number) => priceFor(rates.get(operation)!, quantity);
   assert.equal(price('metadata'), 0);
-  assert.equal(price('keyframes'), 2);
-  assert.equal(price('transcription', 60), 2);
-  assert.equal(price('transcription', 90), 3);
+  assert.equal(price('keyframes', 60), 2);
+  assert.equal(price('transcription', 60), 6);
+  assert.equal(price('transcription', 90), 9);
   assert.equal(price('transcription', 1), 1);
-  assert.equal(price('tts', 1000), 5);
-  assert.equal(price('tts', 1001), 6);
-  assert.equal(price('render_1080p', 61), 5);
+  assert.equal(price('tts', 1000), 15);
+  assert.equal(price('tts', 1001), 16);
+  assert.equal(price('render_1080p', 61), 61);
   assert.throws(() => price('tts', 0), RangeError);
   assert.throws(() => price('tts', 2.5), RangeError);
 });
@@ -203,10 +203,12 @@ test('estimates show the split and why a job is blocked', async () => {
   await grantPurchased(d1, 'u', 10, 'o', MORNING);
   const render = (seconds: number) =>
     estimate(d1, 'u', [{ operation: 'render_1080p', quantity: seconds }], MORNING);
-  assert.equal((await render(60)).total, 4);
-  const big = await render(26 * 60);
-  assert.deepEqual([big.fromDaily, big.fromPurchased, big.blockedBy], [100, 4, null]);
-  assert.equal((await render(30 * 60)).blockedBy, 'insufficient_credits');
+  assert.equal((await render(60)).total, 60);
+  const big = await render(105);
+  assert.deepEqual([big.fromDaily, big.fromPurchased, big.blockedBy], [100, 5, null]);
+  assert.equal((await render(120)).blockedBy, 'insufficient_credits');
+  const paid = await estimate(d1, 'u', [{ operation: 'tts_premium', quantity: 1000 }], MORNING);
+  assert.deepEqual([paid.fromDaily, paid.blockedBy], [0, 'needs_purchased']);
   await setSpendingLimit(d1, 'u', 3, MORNING);
   assert.equal((await render(60)).blockedBy, 'spending_limit');
   await rejects(estimate(d1, 'u', [{ operation: 'render_4k' }], MORNING), 'unknown_operation');

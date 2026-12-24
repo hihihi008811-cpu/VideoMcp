@@ -46,13 +46,18 @@ authRoutes.post('/register', async (c) => {
   const { salt, hash } = await hashClientKey(pepper, clientKey);
   const id = crypto.randomUUID();
   const created = now();
+  // Only a few new accounts per network get Daily Credits; others qualify by topping up.
   const inserted = await c.env.DB.prepare(
-    `INSERT INTO users (id, email, display_name, password_hash, password_salt, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO users (id, email, display_name, password_hash, password_salt, created_at,
+       updated_at, signup_ip_hash, daily_eligible)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7,
+       (SELECT COUNT(*) FROM users WHERE signup_ip_hash = ?7 AND daily_eligible = 1
+          AND created_at > ?6 - 2592000)
+       < (SELECT value FROM app_settings WHERE key = 'eligible_signups_per_ip'))
      ON CONFLICT (email) DO NOTHING
      RETURNING id`,
   )
-    .bind(id, email, displayName, hash, salt, created, created)
+    .bind(id, email, displayName, hash, salt, created, await ipKey(c, pepper))
     .first();
   if (!inserted) {
     throw new ApiError(409, 'email_taken', 'An account with this email already exists.');

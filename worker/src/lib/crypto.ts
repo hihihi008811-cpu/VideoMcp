@@ -11,7 +11,7 @@ export async function sha256(value: string): Promise<string> {
   return base64url(new Uint8Array(digest));
 }
 
-export async function hmac(secret: string, value: string): Promise<string> {
+async function hmacBytes(secret: string, value: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     'raw',
     encoder.encode(secret),
@@ -19,8 +19,16 @@ export async function hmac(secret: string, value: string): Promise<string> {
     false,
     ['sign'],
   );
-  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(value));
-  return base64url(new Uint8Array(signature));
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(value)));
+}
+
+export async function hmac(secret: string, value: string): Promise<string> {
+  return base64url(await hmacBytes(secret, value));
+}
+
+export async function hmacHex(secret: string, value: string): Promise<string> {
+  const bytes = await hmacBytes(secret, value);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function constantTimeEqual(a: string, b: string): boolean {

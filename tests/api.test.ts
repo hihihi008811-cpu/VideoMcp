@@ -242,13 +242,13 @@ test('the wallet API shows balances, estimates, limits and history', async () =>
   assert.equal(wallet.daily, 100);
   assert.equal(wallet.purchased, 0);
   assert.ok(wallet.resetsInSeconds >= 1 && wallet.resetsInSeconds <= 86_400);
-  assert.equal((await call('GET', '/api/credits/rates', { cookie })).data.rates.length, 10);
+  assert.equal((await call('GET', '/api/credits/rates', { cookie })).data.rates.length, 12);
 
   const quote = await call('POST', '/api/credits/estimate', {
     cookie,
     body: { items: [{ operation: 'tts', quantity: 2000 }, { operation: 'cut' }] },
   });
-  assert.equal(quote.data.estimate.total, 11);
+  assert.equal(quote.data.estimate.total, 40);
   for (const items of [[], [null], [{ operation: 'tts', quantity: '9' }], 'x']) {
     const bad = await call('POST', '/api/credits/estimate', { cookie, body: { items } });
     assert.equal(bad.status, 400);
@@ -280,7 +280,7 @@ test('the wallet API shows balances, estimates, limits and history', async () =>
   }
   const first = (await call('GET', '/api/credits/usage', { cookie })).data;
   assert.equal(first.entries.length, 30);
-  assert.equal(first.entries[0].label, 'Cut');
+  assert.equal(first.entries[0].label, 'Fast cut, no re-encoding');
   const rest = (await call('GET', `/api/credits/usage?before=${first.next}`, { cookie })).data;
   assert.equal(rest.entries.length, 5);
   assert.equal(rest.next, null);

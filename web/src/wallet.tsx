@@ -64,10 +64,22 @@ export function Balances({ wallet, onReset }: { wallet: Wallet; onReset: () => v
           value={wallet.daily}
           aria-label={`${wallet.daily} of ${wallet.dailyAllowance} Daily Credits left`}
         />
-        <p className="muted small">
-          Back to {count(wallet.dailyAllowance)} in <span className="clock">{time}</span> (midnight,
-          Vietnam time)
-        </p>
+        {wallet.eligible ? (
+          <p className="muted small">
+            Back to {count(wallet.dailyAllowance)} in <span className="clock">{time}</span>{' '}
+            (midnight, Vietnam time)
+          </p>
+        ) : (
+          <p className="muted small">
+            Daily Credits are not active on this account. They start after your first top-up.
+          </p>
+        )}
+        {wallet.freeLeft < wallet.daily && (
+          <p className="small">
+            Free capacity is running out today: only {count(wallet.freeLeft)} Daily Credits can be
+            spent.
+          </p>
+        )}
       </div>
       <div>
         <p className="amount">

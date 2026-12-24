@@ -1,6 +1,6 @@
 {
   "name": "videomcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "AI video studio controlled by Claude through Remote MCP",
   "type": "module",

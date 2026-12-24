@@ -16,7 +16,7 @@ interface Row {
   at: number;
 }
 
-const when = new Intl.DateTimeFormat('en-GB', {
+export const when = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
   timeStyle: 'short',
   timeZone: 'Asia/Ho_Chi_Minh',

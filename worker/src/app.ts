@@ -6,6 +6,7 @@ import { ApiError } from './lib/http';
 import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
 import { creditRoutes } from './routes/credits';
+import { paymentRoutes, webhookRoutes } from './routes/payments';
 import { projectRoutes } from './routes/projects';
 
 export const app = new Hono<AppContext>();
@@ -17,9 +18,12 @@ app.use('/api/*', async (c, next) => {
 });
 
 // CSRF protection: state-changing requests must come from this site's own pages.
+// Webhooks come from another server and are authenticated by signature instead.
 app.use('/api/*', async (c, next) => {
   const safe = ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
-  if (!safe && c.req.header('origin') !== new URL(c.req.url).origin) {
+  const url = new URL(c.req.url);
+  const webhook = url.pathname.startsWith('/api/webhooks/');
+  if (!safe && !webhook && c.req.header('origin') !== url.origin) {
     throw new ApiError(403, 'bad_origin', 'This request came from another site.');
   }
   await next();
@@ -37,7 +41,7 @@ app.use(
 
 app.get('/api/health', async (c) => {
   // Fails if migrations have not been applied.
-  const database = await c.env.DB.prepare('SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM credit_rates)')
+  const database = await c.env.DB.prepare('SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM credit_packages)')
     .first()
     .then(() => true)
     .catch(() => false);
@@ -58,6 +62,8 @@ app.route('/api/auth', authRoutes);
 app.route('/api/projects', projectRoutes);
 app.route('/api/account', accountRoutes);
 app.route('/api/credits', creditRoutes);
+app.route('/api/payments', paymentRoutes);
+app.route('/api/webhooks', webhookRoutes);
 
 app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found.' } }, 404));
 

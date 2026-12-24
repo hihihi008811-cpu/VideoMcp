@@ -7,6 +7,8 @@ export interface Rate {
   label: string;
   credits: number;
   unit: RateUnit;
+  /** 0 when only Purchased Credits can pay for it. */
+  dailyAllowed: number;
 }
 
 export interface Wallet {
@@ -16,6 +18,10 @@ export interface Wallet {
   spentToday: number;
   spendingLimit: number | null;
   resetsInSeconds: number;
+  /** 0 until the account qualifies for Daily Credits. */
+  eligible: number;
+  /** Daily Credits still spendable today across all users. */
+  freeLeft: number;
 }
 
 export interface LedgerEntry {
@@ -41,7 +47,7 @@ export interface Estimate {
   fromDaily: number;
   fromPurchased: number;
   /** null when the job can run, otherwise why it cannot. */
-  blockedBy: 'insufficient_credits' | 'spending_limit' | null;
+  blockedBy: 'insufficient_credits' | 'needs_purchased' | 'spending_limit' | null;
 }
 
 export const MAX_SECONDS = 24 * 60 * 60;

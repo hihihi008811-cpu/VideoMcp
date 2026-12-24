@@ -6,13 +6,15 @@ import { AuthPage } from './pages/AuthPage';
 import { Dashboard } from './pages/Dashboard';
 import { Docs } from './pages/Docs';
 import { Landing } from './pages/Landing';
+import { Payments } from './pages/Payments';
 import { Projects } from './pages/Projects';
 import { Settings } from './pages/Settings';
+import { TopUp } from './pages/TopUp';
 import { Usage } from './pages/Usage';
 import { WalletPage } from './pages/WalletPage';
 import { Link, navigate, usePath } from './router';
 
-const PRIVATE = ['/dashboard', '/projects', '/wallet', '/usage', '/settings'];
+const PRIVATE = ['/dashboard', '/projects', '/wallet', '/usage', '/topup', '/payments', '/settings'];
 
 export function App() {
   const path = usePath();
@@ -55,6 +57,8 @@ export function App() {
       if (path === '/projects') return <Projects />;
       if (path === '/wallet') return <WalletPage />;
       if (path === '/usage') return <Usage />;
+      if (path === '/topup') return <TopUp />;
+      if (path === '/payments') return <Payments />;
       return <Settings user={user} onUser={setUser} />;
     }
     return (

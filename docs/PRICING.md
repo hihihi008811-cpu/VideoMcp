@@ -1,0 +1,84 @@
+# Credit pricing
+
+Prices live in the `credit_rates` table. These are planning figures: **only rendering
+has been timed**, and only on a test machine. Re-measure on the real server before launch.
+
+## Assumptions
+
+- 1 USD = 26,250 VND (Vietcombank selling rate, 12 December 2026).
+- Lowest income per Credit: 150,000 VND / 21,000 = **7.14 VND** (largest package).
+- Goal: each price is about **3 times** the variable cost at that lowest income, to cover
+  idle time, failed jobs, free use and payment fees.
+- Render server: 4 vCPU for about 1.2 million VND a month (Hetzner CPX32, EUR 35.49 plus
+  IPv4; EUR to USD taken as about 1.15, not checked), busy 20% of the time. That is
+  about 0.58 VND per core-second.
+- Storage: Cloudflare R2, USD 0.015 per GB-month, no download fee.
+
+**Measured** with FFmpeg x264 (preset medium, CRF 23, subtitles burned in) on 2 cores of an
+Intel Xeon 2.1 GHz, using a synthetic noisy 20-second clip: 720p took 94 to 111
+core-seconds per output minute, 1080p took 165 to 197.
+
+## Prices
+
+| Operation | Unit | Cost basis | Cost, VND | Credits | Free Credits? |
+| --- | --- | --- | --- | --- | --- |
+| 720p render | minute | ~100 core-s plus storage (measured) | 65 | 30 | yes |
+| 1080p render | minute | ~200 core-s plus storage (measured) | 128 | 60 | yes |
+| Transcription | minute | Workers AI Whisper, USD 0.0005/min | 14 | 6 | yes |
+| Voice, open-source | 1,000 characters | ~60 core-s (estimate) | 35 | 15 | yes |
+| Voice, commercial | 1,000 characters | up to USD 4 per million | 105 | 45 | **no** |
+| Voice, commercial HD | 1,000 characters | up to USD 30 per million | 788 | 330 | **no** |
+| Scenes and keyframes | minute of source | ~8 core-s (estimate) | 5 | 2 | yes |
+| Subtitle file | minute | almost nothing | ~0 | 1 | yes |
+| Fast cut | job | storage and handling (estimate) | 25 | 10 | yes |
+| Fast merge | job | storage and handling (estimate) | 35 | 15 | yes |
+
+Commercial voice costs are Google Cloud list prices. A voice costing between USD 4 and 30
+per million characters belongs in the HD price. No voice engine is integrated yet.
+
+## What 100 Daily Credits buy
+
+A 60-second video from 3 minutes of footage: transcription 18, scenes 6, voice 15,
+subtitles 1, 720p render 30 = **70 Credits**. At 1080p it is 100. A buyer pays about
+500 to 700 VND for the 720p version.
+
+## What free use can cost you
+
+- One free Credit costs at most about 2.5 VND to serve.
+- One person using all 100 every day: about 7,500 VND a month.
+- All free users together are capped by `daily_free_budget` (3,000 Credits a day):
+  about **225,000 VND a month** at most.
+
+## Fixed costs and break-even
+
+| Item | Monthly |
+| --- | --- |
+| Render server (needed from phase 7) | ~1.2 million VND |
+| Cloudflare Workers Paid, if you outgrow the free plan | USD 5 |
+| SePay | free to 50 transactions, then from 120,000 VND |
+
+You need roughly **1.5 million VND of top-ups a month** (for example 50 of the 30,000 VND
+package) before this makes money, whatever the per-Credit prices are. A cheaper server
+(Hetzner CX33, EUR 8.49) was listed but could not be ordered in October 2026.
+
+On a paid SePay plan a transaction costs about 670 VND, almost 7% of a 10,000 VND top-up.
+Tax is not included in any figure here.
+
+## Abuse limits
+
+In place: commercial voices need Purchased Credits; a shared daily ceiling on free use;
+Daily Credits for only 3 new accounts per network per 30 days (others after a top-up);
+optional invite code; sign-up, sign-in and order rate limits.
+
+Still needed when uploads and jobs exist: maximum file size and length, one running job
+per free account, and automatic deletion of old files.
+
+## Changing prices
+
+Run in the Cloudflare D1 console:
+
+```sql
+UPDATE credit_rates SET credits = 40 WHERE operation = 'render_720p';
+UPDATE app_settings SET value = 5000 WHERE key = 'daily_free_budget';
+UPDATE credit_packages SET credits = 3300 WHERE id = 'p30';
+```

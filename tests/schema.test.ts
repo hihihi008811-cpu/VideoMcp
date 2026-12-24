@@ -42,13 +42,18 @@ test('the credit ledger is append-only and idempotent', () => {
   assert.throws(() => db.exec('DELETE FROM credit_ledger'), /append-only/);
 });
 
-test('a payment webhook reference is accepted once', () => {
+test('a bank transaction is recorded once and pays one order', () => {
   const db = seeded();
-  const insert = (id: string) =>
-    db.exec(`INSERT INTO payment_events (id, order_code, reference, payload_json, received_at)
-      VALUES ('${id}', 1, 'ref', '{}', 1)`);
-  insert('a');
-  assert.throws(() => insert('b'), /UNIQUE/);
+  const record = () =>
+    db.exec(`INSERT INTO bank_transactions (sepay_id, amount_vnd, content, reference, outcome,
+      received_at) VALUES (9, 1, '', '', 'no_order', 1)`);
+  record();
+  assert.throws(record, /UNIQUE/);
+  const order = (id: string) =>
+    db.exec(`INSERT INTO payment_orders (id, user_id, payment_code, amount_vnd, credits,
+      bank_transaction_id, created_at, expires_at) VALUES ('${id}', 'u', '${id}', 1, 1, 9, 1, 2)`);
+  order('a');
+  assert.throws(() => order('b'), /UNIQUE/);
 });
 
 test('one underlying voice cannot be listed twice', () => {

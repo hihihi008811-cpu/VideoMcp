@@ -16,6 +16,9 @@ export function Dashboard({ user }: { user: User }) {
         <Link to="/projects" className="button">
           New project
         </Link>
+        <Link to="/topup" className="secondary">
+          Top up
+        </Link>
         <Link to="/wallet" className="secondary">
           Check prices
         </Link>

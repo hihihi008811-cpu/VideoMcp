@@ -32,7 +32,7 @@ export const FEATURES: Feature[] = [
   { label: 'Accounts and sign-in', phase: 1, available: true },
   { label: 'Projects', phase: 1, available: true },
   { label: 'Credit wallet, daily reset and price estimates', phase: 2, available: true },
-  { label: 'PayOS top-up', phase: 3, available: false },
+  { label: 'Top-up by bank transfer (SePay)', phase: 3, available: true },
   { label: 'Claude connection (Remote MCP)', phase: 4, available: false },
   { label: 'Voice library and voice generator', phase: 5, available: false },
   { label: 'Video upload, transcripts and analysis', phase: 6, available: false },

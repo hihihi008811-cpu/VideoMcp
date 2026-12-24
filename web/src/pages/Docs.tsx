@@ -12,10 +12,21 @@ export function Docs() {
       </p>
       <h2>Credits</h2>
       <p>
-        Every account has 100 Daily Credits. They return to 100 at midnight Vietnam time and unused
-        ones are not saved. Daily Credits are spent before Purchased Credits. If a job fails, its
-        Credits are returned; Daily Credits from an earlier day are not. You can set a daily
+        Eligible accounts have 100 Daily Credits. They return to 100 at midnight Vietnam time and
+        unused ones are not saved. Daily Credits are spent before Purchased Credits. If a job fails,
+        its Credits are returned; Daily Credits from an earlier day are not. You can set a daily
         spending limit on the Credits page.
+      </p>
+      <p>
+        To limit abuse, only the first few new accounts from one network get Daily Credits (others
+        get them after a first top-up), commercial voices need Purchased Credits, and all users
+        share a daily ceiling on free use.
+      </p>
+      <h2>Topping up</h2>
+      <p>
+        Choose a package, then transfer the exact amount with the transfer note shown. SePay reports
+        the transfer and the Credits are added automatically. If you paid and nothing arrives,
+        contact the site owner with your bank receipt.
       </p>
       <h2>Connecting Claude</h2>
       <p>
@@ -27,7 +38,8 @@ export function Docs() {
         The site stores your name, email, a keyed hash derived from your password and your projects.
         You can delete your account in Settings. After
         deletion a scrambled fingerprint of your email is kept for up to two days, so that signing up
-        again cannot refill that day's Credits.
+        again cannot refill that day's Credits. A scrambled fingerprint of your network address is kept
+        for 30 days to limit free accounts.
       </p>
       <h2>Build progress</h2>
       <FeatureList features={FEATURES} />

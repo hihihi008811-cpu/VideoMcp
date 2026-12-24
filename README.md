@@ -2,11 +2,12 @@
 
 An AI video studio that Claude will control through Remote MCP.
 
-**Status: phase 2 of 9.** Accounts, projects and the Credit wallet work. Payments, the
-Claude connection, voices, video analysis, editing and rendering are not built yet.
+**Status: phase 3 of 9.** Accounts, projects, the Credit wallet and SePay top-ups work in
+tests. The Claude connection, voices, video analysis, editing and rendering are not built yet.
 
 - [Deploy from an Android phone](docs/DEPLOY.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Credit pricing and costs](docs/PRICING.md)
 - [Project manifest](PROJECT_MANIFEST.md)
 
 ## Commands
@@ -41,10 +42,13 @@ tests/       Tests over Node's built-in SQLite
 | `DELETE /api/account` | Delete account |
 | `GET /api/credits`, `/rates`, `/history`, `/usage` | Balances, prices, history |
 | `POST /api/credits/estimate` · `PATCH /api/credits/limit` | Cost estimate, daily limit |
+| `GET /api/payments` · `POST /api/payments/orders` · `GET /api/payments/orders/:id` | Top-up |
+| `POST /api/webhooks/sepay` | Signed SePay notification |
 
 ## Credits
 
-- 100 Daily Credits, back to 100 at 00:00 Vietnam time, spent before Purchased Credits.
+- 100 Daily Credits for eligible accounts, back to 100 at 00:00 Vietnam time, spent before
+  Purchased Credits. See [pricing](docs/PRICING.md) for limits.
 - Change prices or the allowance in the Cloudflare D1 console:
 
 ```sql

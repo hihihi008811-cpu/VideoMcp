@@ -7,5 +7,11 @@ AUTH_PEPPER=replace-with-at-least-32-random-characters
 # Optional. When set, creating an account requires this code.
 INVITE_CODE=
 
+# SePay top-ups. In production add all four as Secrets. See docs/DEPLOY.md.
+SEPAY_WEBHOOK_SECRET=
+SEPAY_ACCOUNT=
+SEPAY_BANK=
+SEPAY_ACCOUNT_NAME=
+
 # Build variable (Cloudflare build settings, not a Worker secret):
 # D1_DATABASE_ID=

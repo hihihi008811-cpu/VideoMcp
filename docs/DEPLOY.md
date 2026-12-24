@@ -9,7 +9,7 @@ can change slightly over time.
 1. Create a new repository named `videomcp` and tick **Add a README**.
 2. **Add file → Create new file**. As the name, type `.github/workflows/unpack.yml`
    (the slashes create folders). Paste the contents of `unpack.yml` and commit.
-3. **Add file → Upload files**, choose `videomcp-phase2.zip`, commit.
+3. **Add file → Upload files**, choose `videomcp-phase3.zip`, commit.
 4. Open the **Actions** tab and wait for **Unpack and check** to finish. A green tick
    means the type check, tests and build passed. If it is red, open the failed step,
    copy the error and send it to Claude.
@@ -46,6 +46,42 @@ Open `https://videomcp.<your-subdomain>.workers.dev/api/health`. You want:
 ```
 
 Then open the site and create your account.
+
+## 6. Take payments with SePay
+
+Skip this and the site works without top-ups.
+
+1. Sign up at [sepay.vn](https://sepay.vn) and connect a bank account, ideally one used
+   only for this. The free plan covers 50 transactions a month and these banks:
+   Vietcombank, VPBank, ACB, Sacombank, VietinBank, MBBank, BIDV, MSB, TPBank,
+   KienLongBank, ShinhanBank, OCB.
+2. For OCB, KienLongBank, MSB, or a personal BIDV account, create a **virtual account** in
+   SePay and use that number below.
+3. In SePay, add a webhook:
+   - URL: `https://videomcp.<your-subdomain>.workers.dev/api/webhooks/sepay`
+   - Incoming money only, content type **JSON**
+   - Authentication: **HMAC-SHA256**. Copy its secret key.
+   - Turn on automatic retry if the form offers it.
+4. In Cloudflare, add these four as type **Secret** (a plain text variable is erased on the
+   next deploy):
+
+| Name | Value |
+| --- | --- |
+| `SEPAY_WEBHOOK_SECRET` | The secret key from step 3 |
+| `SEPAY_ACCOUNT` | Account or virtual account number |
+| `SEPAY_BANK` | Short bank name used by vietqr.app, for example `Vietcombank` |
+| `SEPAY_ACCOUNT_NAME` | Account holder, without accents |
+
+5. **Test with real money.** Buy the 10,000 VND package and transfer it. The page should
+   say "Payment received". If not, open the webhook log in SePay: 401 means the secret
+   does not match; 503 means a secret is missing.
+
+Transfers that could not be credited (wrong amount, missing note, paid twice) are listed by
+this query in the D1 console. Refund them from your bank.
+
+```sql
+SELECT * FROM bank_transactions WHERE outcome <> 'credited' ORDER BY received_at DESC;
+```
 
 ## Updating in later phases
 

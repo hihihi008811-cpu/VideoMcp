@@ -44,7 +44,14 @@ export function WalletPage() {
       {wallet && (
         <>
           <Balances wallet={wallet} onReset={reload} />
-          <p className="muted">Buying Credits with PayOS is not available yet.</p>
+          <p className="actions">
+            <Link to="/topup" className="button">
+              Top up
+            </Link>
+            <Link to="/payments" className="secondary">
+              Payment history
+            </Link>
+          </p>
           <Estimator wallet={wallet} />
           <SpendingLimit wallet={wallet} onSaved={setWallet} />
           <h2>Balance history</h2>
@@ -103,12 +110,20 @@ function Estimator({ wallet }: { wallet: Wallet }) {
   return (
     <>
       <h2>Prices</h2>
-      <p className="muted">These are early prices and may change. Each job rounds up.</p>
+      <p className="muted">
+        At these prices, 100 Daily Credits cover about one 60-second 720p video once the video
+        tools arrive. Each job rounds up, and prices may change.
+      </p>
       <ErrorText>{loadError}</ErrorText>
       <ul className="rows">
         {rates.map((item) => (
           <li key={item.operation} className="row">
-            <span>{item.label}</span>
+            <span>
+              {item.label}
+              {!item.dailyAllowed && (
+                <span className="muted small block">Purchased Credits only</span>
+              )}
+            </span>
             <span className="muted">
               {item.credits === 0 ? 'Free' : `${item.credits} ${PER[item.unit]}`}
             </span>
@@ -162,6 +177,8 @@ function Estimator({ wallet }: { wallet: Wallet }) {
             {count(result.fromPurchased)} Purchased.
             {result.blockedBy === 'insufficient_credits' && ' You do not have enough Credits.'}
             {result.blockedBy === 'spending_limit' && ' This would pass your daily limit.'}
+            {result.blockedBy === 'needs_purchased' &&
+              ' Daily Credits cannot cover this, and you need more Purchased Credits.'}
           </p>
         )}
       </form>

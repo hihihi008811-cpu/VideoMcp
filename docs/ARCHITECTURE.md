@@ -28,6 +28,9 @@ Only the website and API exist today.
 - **Jobs reserve, then capture or release.** These are server functions in
   `worker/src/lib/credits.ts`; no web endpoint can add or refund Credits.
 - **Daily Credits reset on first use** each Vietnam calendar day; no midnight timer.
+- **Payments are bank transfers reported by SePay.** Each order has a unique transfer note.
+  The webhook is HMAC-signed, every step can be repeated safely, and one bank transaction
+  can pay for only one order.
 - **Deleted accounts are anonymised**, not removed, so financial records stay intact.
 
 ## Planned design (not built)

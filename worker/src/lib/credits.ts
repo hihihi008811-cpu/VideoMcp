@@ -42,16 +42,20 @@ function resetStatements(db: D1Database, userId: string, at: number): D1Prepared
       .prepare(
         `INSERT INTO credit_ledger (id, user_id, bucket, amount, balance_after, entry_type,
            reference_type, reference_id, idempotency_key, created_at)
-         SELECT ${NEW_ID}, w.user_id, 'daily', s.value - w.daily_balance, s.value, 'daily_reset',
+         SELECT ${NEW_ID}, w.user_id, 'daily', s.value * u.daily_eligible - w.daily_balance,
+           s.value * u.daily_eligible, 'daily_reset',
            'day', ?2, 'daily_reset:' || w.user_id || ':' || ?2, ?3
-         FROM credit_wallets w JOIN app_settings s ON s.key = 'daily_credits'
-         WHERE w.user_id = ?1 AND w.daily_date < ?2 AND w.daily_balance <> s.value`,
+         FROM credit_wallets w JOIN users u ON u.id = w.user_id
+           JOIN app_settings s ON s.key = 'daily_credits'
+         WHERE w.user_id = ?1 AND w.daily_date < ?2
+           AND w.daily_balance <> s.value * u.daily_eligible`,
       )
       .bind(userId, day, at),
     db
       .prepare(
         `UPDATE credit_wallets
-         SET daily_balance = (SELECT value FROM app_settings WHERE key = 'daily_credits'),
+         SET daily_balance = (SELECT value FROM app_settings WHERE key = 'daily_credits')
+               * (SELECT daily_eligible FROM users WHERE id = ?1),
              daily_date = ?2, version = version + 1, updated_at = ?3
          WHERE user_id = ?1 AND daily_date < ?2`,
       )
@@ -66,6 +70,10 @@ export async function getWallet(db: D1Database, userId: string, at = now()): Pro
       `SELECT w.daily_balance AS daily, w.purchased_balance AS purchased,
          w.spending_limit_daily AS spendingLimit,
          (SELECT value FROM app_settings WHERE key = 'daily_credits') AS dailyAllowance,
+         (SELECT daily_eligible FROM users WHERE id = w.user_id) AS eligible,
+         MAX(0, (SELECT value FROM app_settings WHERE key = 'daily_free_budget') -
+           (SELECT COALESCE(SUM(daily_amount), 0) FROM credit_reservations
+              WHERE daily_date = w.daily_date AND status <> 'released')) AS freeLeft,
          (SELECT COALESCE(SUM(r.daily_amount + r.purchased_amount), 0)
             FROM credit_reservations r
             WHERE r.user_id = w.user_id AND r.daily_date = w.daily_date
@@ -80,7 +88,10 @@ export async function getWallet(db: D1Database, userId: string, at = now()): Pro
 
 export async function getRates(db: D1Database): Promise<Rate[]> {
   const { results } = await db
-    .prepare('SELECT operation, label, credits, unit FROM credit_rates ORDER BY position')
+    .prepare(
+      `SELECT operation, label, credits, unit, daily_allowed AS dailyAllowed
+       FROM credit_rates ORDER BY position`,
+    )
     .all<Rate>();
   return results;
 }
@@ -106,7 +117,11 @@ export async function estimate(
   });
   const total = lines.reduce((sum, line) => sum + line.credits, 0);
   const wallet = await getWallet(db, userId, at);
-  const fromDaily = Math.min(wallet.daily, total);
+  const dailyPayable = lines.reduce(
+    (sum, line) => sum + (rates.get(line.operation)!.dailyAllowed ? line.credits : 0),
+    0,
+  );
+  const fromDaily = Math.min(wallet.daily, wallet.freeLeft, dailyPayable);
   const overLimit =
     total > 0 && wallet.spendingLimit !== null && wallet.spentToday + total > wallet.spendingLimit;
   return {
@@ -117,7 +132,9 @@ export async function estimate(
     blockedBy:
       total > wallet.daily + wallet.purchased
         ? 'insufficient_credits'
-        : overLimit
+        : total - fromDaily > wallet.purchased
+          ? 'needs_purchased'
+          : overLimit
           ? 'spending_limit'
           : null,
   };
@@ -134,7 +151,8 @@ export interface ReserveRequest {
 }
 
 /**
- * Holds Credits for a job, Daily first. Repeating a call with the same key returns
+ * Holds Credits for a job, Daily first where the operation allows it and the day's free
+ * budget has room. Repeating a call with the same key returns
  * the first reservation with created=false: the caller must then not start the job again.
  */
 export async function reserve(
@@ -165,11 +183,19 @@ export async function reserve(
       .prepare(
         `INSERT INTO credit_reservations (id, user_id, job_id, daily_amount, purchased_amount,
            daily_date, status, idempotency_key, created_at, operation, source)
-         SELECT ?1, w.user_id, ?2, MIN(w.daily_balance, ?3), ?3 - MIN(w.daily_balance, ?3),
-           w.daily_date, 'held', ?4, ?5, ?6, ?7
+         SELECT ?1, w.user_id, ?2, d.daily, ?3 - d.daily, w.daily_date, 'held', ?4, ?5, ?6, ?7
          FROM credit_wallets w
+         JOIN (SELECT MIN(
+                 ?3,
+                 (SELECT daily_balance FROM credit_wallets WHERE user_id = ?8)
+                   * COALESCE((SELECT daily_allowed FROM credit_rates WHERE operation = ?6), 0),
+                 MAX(0, (SELECT value FROM app_settings WHERE key = 'daily_free_budget') -
+                   (SELECT COALESCE(SUM(daily_amount), 0) FROM credit_reservations
+                      WHERE daily_date = (SELECT daily_date FROM credit_wallets WHERE user_id = ?8)
+                        AND status <> 'released'))
+               ) AS daily) d
          WHERE w.user_id = ?8
-           AND w.daily_balance + w.purchased_balance >= ?3
+           AND w.purchased_balance >= ?3 - d.daily
            AND (?3 = 0 OR w.spending_limit_daily IS NULL OR ?3 + (
                  SELECT COALESCE(SUM(daily_amount + purchased_amount), 0) FROM credit_reservations
                  WHERE user_id = ?8 AND daily_date = w.daily_date AND status <> 'released'
@@ -201,8 +227,10 @@ export async function reserve(
 
   if (!reservation) {
     const wallet = await getWallet(db, userId, at);
-    if (wallet.daily + wallet.purchased < credits) {
-      throw new ApiError(402, 'insufficient_credits', 'Not enough Credits.');
+    const allowed = (await getRates(db)).find((rate) => rate.operation === operation)?.dailyAllowed;
+    const daily = allowed ? Math.min(wallet.daily, wallet.freeLeft) : 0;
+    if (daily + wallet.purchased < credits) {
+      throw new ApiError(402, 'insufficient_credits', 'Not enough Credits that can pay for this.');
     }
     throw new ApiError(409, 'spending_limit', 'This would pass your daily spending limit.');
   }
@@ -313,8 +341,8 @@ export async function release(
 }
 
 /**
- * Adds bought Credits once per payment reference. Phase 3 calls this only after a
- * PayOS webhook signature has been verified.
+ * Adds bought Credits once per payment reference. Only call this for money that a
+ * verified SePay webhook reported.
  */
 export async function grantPurchased(
   db: D1Database,

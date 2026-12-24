@@ -407,3 +407,14 @@ a.secondary {
   min-height: 2.75rem;
   padding: 0 0.5rem;
 }
+
+.qr {
+  display: block;
+  width: 100%;
+  max-width: 18rem;
+  min-height: 12rem;
+  padding: 0.5rem;
+  background: #fff;
+  color: #101522;
+  border-radius: 8px;
+}
