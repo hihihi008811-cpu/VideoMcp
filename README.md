@@ -2,8 +2,8 @@
 
 An AI video studio that Claude will control through Remote MCP.
 
-**Status: phase 1 of 9.** Accounts and projects work. Credits, payments, the Claude
-connection, voices, video analysis, editing and rendering are not built yet.
+**Status: phase 2 of 9.** Accounts, projects and the Credit wallet work. Payments, the
+Claude connection, voices, video analysis, editing and rendering are not built yet.
 
 - [Deploy from an Android phone](docs/DEPLOY.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -39,3 +39,18 @@ tests/       Tests over Node's built-in SQLite
 | `GET, POST /api/projects` · `GET, PATCH, DELETE /api/projects/:id` | Projects |
 | `PATCH /api/account/profile` · `POST /api/account/password`, `sign-out-all` | Settings |
 | `DELETE /api/account` | Delete account |
+| `GET /api/credits`, `/rates`, `/history`, `/usage` | Balances, prices, history |
+| `POST /api/credits/estimate` · `PATCH /api/credits/limit` | Cost estimate, daily limit |
+
+## Credits
+
+- 100 Daily Credits, back to 100 at 00:00 Vietnam time, spent before Purchased Credits.
+- Change prices or the allowance in the Cloudflare D1 console:
+
+```sql
+UPDATE credit_rates SET credits = 3 WHERE operation = 'render_720p';
+UPDATE app_settings SET value = 50 WHERE key = 'daily_credits';
+```
+
+A new allowance applies from each user's next daily reset. Do not edit wallet balances by
+hand: the ledger would no longer add up.

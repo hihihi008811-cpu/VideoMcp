@@ -5,9 +5,10 @@ import { cleanName, isClientKey, isEmail, normalizeEmail } from '../../../shared
 import type { AppContext } from '../env';
 import { constantTimeEqual, hmac, sha256 } from '../lib/crypto';
 import { ApiError, now, readJson } from '../lib/http';
-import { hashClientKey, requirePepper, verifyClientKey } from '../lib/password';
+import { hashClientKey, identityHash, requirePepper, verifyClientKey } from '../lib/password';
 import { rateLimit } from '../lib/rateLimit';
 import { createSession, destroySession, requireUser } from '../lib/session';
+import { vietnamDay } from '../lib/vietnamTime';
 
 export const authRoutes = new Hono<AppContext>();
 
@@ -56,6 +57,14 @@ authRoutes.post('/register', async (c) => {
   if (!inserted) {
     throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
   }
+
+  // If this email's account was deleted today, today's Daily Credits were already given.
+  await c.env.DB.prepare(
+    `INSERT INTO credit_wallets (user_id, daily_balance, daily_date, purchased_balance, updated_at)
+     SELECT ?1, 0, day, 0, ?2 FROM retired_identities WHERE email_hash = ?3 AND day = ?4`,
+  )
+    .bind(id, created, await identityHash(pepper, email), vietnamDay(created))
+    .run();
 
   await createSession(c, id);
   const user: User = { id, email, displayName, role: 'user' };

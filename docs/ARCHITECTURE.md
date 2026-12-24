@@ -23,6 +23,11 @@ Only the website and API exist today.
   be its own OAuth server (registration, PKCE, refresh). Tables are in migration 0004.
 - **Balances are protected in the database**: non-negative checks and an append-only
   ledger.
+- **Every Credit change is one D1 batch**, which is one transaction. Conditions are inside
+  the SQL, so two requests cannot both spend the same Credits.
+- **Jobs reserve, then capture or release.** These are server functions in
+  `worker/src/lib/credits.ts`; no web endpoint can add or refund Credits.
+- **Daily Credits reset on first use** each Vietnam calendar day; no midnight timer.
 - **Deleted accounts are anonymised**, not removed, so financial records stay intact.
 
 ## Planned design (not built)
@@ -34,7 +39,5 @@ Only the website and API exist today.
 - **Claude is the vision model and writer.** MCP tools can return images, so
   `video_keyframes` can hand frames to Claude to look at, and Claude writes scripts and
   storyboards itself. The server then needs no paid language or vision model for these.
-- **Credits**: reserve when a job is confirmed, capture on success, release on failure.
-  Daily credits reset lazily by Vietnam calendar date, which needs no midnight timer.
 - **Voices**: one adapter per provider feeds the registry. A voice is listed only when
   its provider reports it and its license has been reviewed.

@@ -2,15 +2,22 @@ import { FEATURES, type User } from '../../../shared/api';
 import { ErrorText, FeatureList, Shape } from '../components';
 import { useProjects } from '../hooks';
 import { Link } from '../router';
+import { Balances, useWallet } from '../wallet';
 
 export function Dashboard({ user }: { user: User }) {
   const { projects, error } = useProjects();
+  const { wallet, error: walletError, reload } = useWallet();
   return (
     <>
       <h1>Hello, {user.displayName}</h1>
-      <p>
+      <ErrorText>{walletError}</ErrorText>
+      {wallet && <Balances wallet={wallet} onReset={reload} />}
+      <p className="actions">
         <Link to="/projects" className="button">
           New project
+        </Link>
+        <Link to="/wallet" className="secondary">
+          Check prices
         </Link>
       </p>
 
@@ -31,7 +38,7 @@ export function Dashboard({ user }: { user: User }) {
       </ul>
 
       <h2>Build progress</h2>
-      <p className="muted">Credits and jobs appear here once their phases are built.</p>
+      <p className="muted">Video jobs appear here once rendering is built.</p>
       <FeatureList features={FEATURES} />
     </>
   );

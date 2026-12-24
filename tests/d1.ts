@@ -13,13 +13,14 @@ export function createTestDb() {
   }
 
   function statement(sql: string, params: any[] = []) {
-    const rows = () => sqlite.prepare(sql).all(...params).map((row) => ({ ...row }));
+    const execute = () => sqlite.prepare(sql).all(...params).map((row) => ({ ...row }));
     return {
+      execute,
       bind: (...next: any[]) => statement(sql, next),
-      first: async () => rows()[0] ?? null,
-      all: async () => ({ results: rows(), success: true }),
+      first: async () => execute()[0] ?? null,
+      all: async () => ({ results: execute(), success: true }),
       run: async () => {
-        sqlite.prepare(sql).run(...params);
+        execute();
         return { success: true };
       },
     };
@@ -27,11 +28,11 @@ export function createTestDb() {
 
   const d1 = {
     prepare: (sql: string) => statement(sql),
+    // One transaction with no await inside, so parallel batches cannot interleave.
     async batch(statements: ReturnType<typeof statement>[]) {
       sqlite.exec('BEGIN');
       try {
-        const results = [];
-        for (const item of statements) results.push(await item.run());
+        const results = statements.map((item) => ({ results: item.execute(), success: true }));
         sqlite.exec('COMMIT');
         return results;
       } catch (error) {

@@ -343,3 +343,67 @@ figcaption {
   font-size: 0.85rem;
   margin-top: 0.5rem;
 }
+
+.balances {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.balances p {
+  margin: 0;
+}
+
+@media (min-width: 36rem) {
+  .balances {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.amount strong {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+meter {
+  width: 100%;
+  height: 0.75rem;
+  appearance: none;
+  background: var(--bg);
+  border: 0;
+  border-radius: 4px;
+}
+
+meter::-webkit-meter-bar {
+  background: var(--bg);
+  border: 0;
+  border-radius: 4px;
+}
+
+meter::-webkit-meter-optimum-value {
+  background: var(--voice);
+  border-radius: 4px;
+}
+
+meter::-moz-meter-bar {
+  background: var(--voice);
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+.block {
+  display: block;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+a.secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+}

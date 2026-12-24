@@ -1,0 +1,2 @@
+# Remote D1 cannot apply triggers from files with Windows line endings.
+*.sql text eol=lf

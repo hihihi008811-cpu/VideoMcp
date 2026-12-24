@@ -2,9 +2,10 @@ import { Hono } from 'hono';
 import { cleanName, isClientKey } from '../../../shared/validation';
 import type { AppContext } from '../env';
 import { ApiError, now, readJson } from '../lib/http';
-import { hashClientKey, requirePepper, verifyClientKey } from '../lib/password';
+import { hashClientKey, identityHash, requirePepper, verifyClientKey } from '../lib/password';
 import { rateLimit } from '../lib/rateLimit';
 import { clearSessionCookie, createSession, requireUser } from '../lib/session';
+import { vietnamDay } from '../lib/vietnamTime';
 
 export const accountRoutes = new Hono<AppContext>();
 accountRoutes.use('*', requireUser);
@@ -70,6 +71,7 @@ accountRoutes.delete('/', async (c) => {
   await confirmPassword(c.env.DB, pepper, userId, body.clientKey);
 
   const db = c.env.DB;
+  const emailHash = await identityHash(pepper, c.get('user').email);
   const removals = [
     'sessions',
     'mcp_tokens',
@@ -83,6 +85,12 @@ accountRoutes.delete('/', async (c) => {
 
   await db.batch([
     ...removals,
+    db
+      .prepare(
+        `INSERT INTO retired_identities (email_hash, day, created_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (email_hash) DO UPDATE SET day = excluded.day, created_at = excluded.created_at`,
+      )
+      .bind(emailHash, vietnamDay(now()), now()),
     db
       .prepare(
         `UPDATE users SET email = ?, display_name = 'Deleted user', password_hash = '',

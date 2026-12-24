@@ -8,9 +8,11 @@ import { Docs } from './pages/Docs';
 import { Landing } from './pages/Landing';
 import { Projects } from './pages/Projects';
 import { Settings } from './pages/Settings';
+import { Usage } from './pages/Usage';
+import { WalletPage } from './pages/WalletPage';
 import { Link, navigate, usePath } from './router';
 
-const PRIVATE = ['/dashboard', '/projects', '/settings'];
+const PRIVATE = ['/dashboard', '/projects', '/wallet', '/usage', '/settings'];
 
 export function App() {
   const path = usePath();
@@ -51,6 +53,8 @@ export function App() {
       if (!user) return null;
       if (path === '/dashboard') return <Dashboard user={user} />;
       if (path === '/projects') return <Projects />;
+      if (path === '/wallet') return <WalletPage />;
+      if (path === '/usage') return <Usage />;
       return <Settings user={user} onUser={setUser} />;
     }
     return (

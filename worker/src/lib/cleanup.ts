@@ -5,5 +5,6 @@ export async function cleanup(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now()),
     db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now() - 86_400),
     db.prepare('DELETE FROM oauth_codes WHERE expires_at <= ?').bind(now()),
+    db.prepare('DELETE FROM retired_identities WHERE created_at < ?').bind(now() - 2 * 86_400),
   ]);
 }

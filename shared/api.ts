@@ -31,7 +31,7 @@ export interface Status {
 export const FEATURES: Feature[] = [
   { label: 'Accounts and sign-in', phase: 1, available: true },
   { label: 'Projects', phase: 1, available: true },
-  { label: 'Daily and purchased Credits', phase: 2, available: false },
+  { label: 'Credit wallet, daily reset and price estimates', phase: 2, available: true },
   { label: 'PayOS top-up', phase: 3, available: false },
   { label: 'Claude connection (Remote MCP)', phase: 4, available: false },
   { label: 'Voice library and voice generator', phase: 5, available: false },

@@ -9,7 +9,7 @@ can change slightly over time.
 1. Create a new repository named `videomcp` and tick **Add a README**.
 2. **Add file → Create new file**. As the name, type `.github/workflows/unpack.yml`
    (the slashes create folders). Paste the contents of `unpack.yml` and commit.
-3. **Add file → Upload files**, choose `videomcp-phase1.zip`, commit.
+3. **Add file → Upload files**, choose `videomcp-phase2.zip`, commit.
 4. Open the **Actions** tab and wait for **Unpack and check** to finish. A green tick
    means the type check, tests and build passed. If it is red, open the failed step,
    copy the error and send it to Claude.
@@ -50,7 +50,7 @@ Then open the site and create your account.
 ## Updating in later phases
 
 Upload the new ZIP to the top of the repository. The workflow unpacks it. Cloudflare
-should then build again by itself. If it does not, make any small edit to
+should then build again by itself and add any new database tables. Check `/api/health` after. If it does not, make any small edit to
 `README.md` on GitHub to trigger a build.
 
 ## Problems

@@ -5,6 +5,7 @@ import type { AppContext } from './env';
 import { ApiError } from './lib/http';
 import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
+import { creditRoutes } from './routes/credits';
 import { projectRoutes } from './routes/projects';
 
 export const app = new Hono<AppContext>();
@@ -36,7 +37,7 @@ app.use(
 
 app.get('/api/health', async (c) => {
   // Fails if migrations have not been applied.
-  const database = await c.env.DB.prepare('SELECT COUNT(*) FROM users')
+  const database = await c.env.DB.prepare('SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM credit_rates)')
     .first()
     .then(() => true)
     .catch(() => false);
@@ -56,6 +57,7 @@ app.get('/api/status', (c) => {
 app.route('/api/auth', authRoutes);
 app.route('/api/projects', projectRoutes);
 app.route('/api/account', accountRoutes);
+app.route('/api/credits', creditRoutes);
 
 app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found.' } }, 404));
 

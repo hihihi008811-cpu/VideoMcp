@@ -26,3 +26,8 @@ export async function verifyClientKey(
 ): Promise<boolean> {
   return constantTimeEqual(await hmac(pepper, `${salt}:${clientKey}`), hash);
 }
+
+/** Identifies a deleted account's email without storing the email. */
+export function identityHash(pepper: string, email: string): Promise<string> {
+  return hmac(pepper, `identity:${email}`);
+}

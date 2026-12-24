@@ -127,8 +127,8 @@ export function Settings(props: { user: User; onUser: (user: User | null) => voi
 
       <h2>Delete account</h2>
       <p className="muted">
-        Removes your name, email and projects. Payment and Credit records are kept without your
-        personal details. This cannot be undone.
+        Removes your name, email and projects. Any Credits you have left are lost. Payment and
+        Credit records are kept without your personal details. This cannot be undone.
       </p>
       <form onSubmit={deleteAccount}>
         <Field

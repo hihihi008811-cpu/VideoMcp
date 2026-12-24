@@ -232,3 +232,79 @@ test('account deletion removes personal data but keeps the credit ledger', async
   });
   assert.equal(login.status, 401);
 });
+
+test('the wallet API shows balances, estimates, limits and history', async () => {
+  const { call, register, sqlite } = setup();
+  assert.equal((await call('GET', '/api/credits')).status, 401);
+  const cookie = await register('a@example.com');
+
+  const { wallet } = (await call('GET', '/api/credits', { cookie })).data;
+  assert.equal(wallet.daily, 100);
+  assert.equal(wallet.purchased, 0);
+  assert.ok(wallet.resetsInSeconds >= 1 && wallet.resetsInSeconds <= 86_400);
+  assert.equal((await call('GET', '/api/credits/rates', { cookie })).data.rates.length, 10);
+
+  const quote = await call('POST', '/api/credits/estimate', {
+    cookie,
+    body: { items: [{ operation: 'tts', quantity: 2000 }, { operation: 'cut' }] },
+  });
+  assert.equal(quote.data.estimate.total, 11);
+  for (const items of [[], [null], [{ operation: 'tts', quantity: '9' }], 'x']) {
+    const bad = await call('POST', '/api/credits/estimate', { cookie, body: { items } });
+    assert.equal(bad.status, 400);
+  }
+
+  const set = await call('PATCH', '/api/credits/limit', { cookie, body: { limit: 40 } });
+  assert.equal(set.data.wallet.spendingLimit, 40);
+  for (const limit of [-1, 1.5, '5', undefined]) {
+    const bad = await call('PATCH', '/api/credits/limit', { cookie, body: { limit } });
+    assert.equal(bad.status, 400);
+  }
+
+  const history = (await call('GET', '/api/credits/history', { cookie })).data;
+  assert.equal(history.entries.length, 1);
+  assert.equal(history.entries[0].type, 'daily_reset');
+  assert.equal(history.next, null);
+  assert.equal((await call('GET', '/api/credits/history?before=x', { cookie })).status, 400);
+  assert.deepEqual((await call('GET', '/api/credits/usage', { cookie })).data.entries, []);
+
+  // History is private and paged.
+  const userId = sqlite.prepare('SELECT id FROM users').get()!.id as string;
+  for (let i = 0; i < 35; i++) {
+    sqlite
+      .prepare(
+        `INSERT INTO usage_logs (id, user_id, source, action, credits, created_at)
+         VALUES (?, ?, 'web', 'cut', 1, 1)`,
+      )
+      .run(`log-${i}`, userId);
+  }
+  const first = (await call('GET', '/api/credits/usage', { cookie })).data;
+  assert.equal(first.entries.length, 30);
+  assert.equal(first.entries[0].label, 'Cut');
+  const rest = (await call('GET', `/api/credits/usage?before=${first.next}`, { cookie })).data;
+  assert.equal(rest.entries.length, 5);
+  assert.equal(rest.next, null);
+  const other = await register('b@example.com', '203.0.113.9');
+  assert.equal((await call('GET', '/api/credits/usage', { cookie: other })).data.entries.length, 0);
+});
+
+test('there is no endpoint for users to add or refund Credits', async () => {
+  const { call, register } = setup();
+  const cookie = await register('a@example.com');
+  for (const path of ['reserve', 'capture', 'release', 'grant']) {
+    const result = await call('POST', `/api/credits/${path}`, { cookie, body: { credits: 100 } });
+    assert.equal(result.status, 404);
+  }
+});
+
+test('deleting and registering again does not refill today’s Credits', async () => {
+  const { call, register } = setup();
+  const cookie = await register('a@example.com');
+  await call('GET', '/api/credits', { cookie });
+  await call('DELETE', '/api/account', { cookie, body: { clientKey: KEY, confirm: 'DELETE' } });
+
+  const again = await register('a@example.com');
+  assert.equal((await call('GET', '/api/credits', { cookie: again })).data.wallet.daily, 0);
+  const other = await register('b@example.com', '203.0.113.9');
+  assert.equal((await call('GET', '/api/credits', { cookie: other })).data.wallet.daily, 100);
+});
