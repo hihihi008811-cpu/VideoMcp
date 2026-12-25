@@ -9,6 +9,8 @@ export interface Rate {
   unit: RateUnit;
   /** 0 when only Purchased Credits can pay for it. */
   dailyAllowed: number;
+  /** 1 when the operation needs the render server. */
+  needsServer: number;
 }
 
 export interface Wallet {
@@ -47,7 +49,12 @@ export interface Estimate {
   fromDaily: number;
   fromPurchased: number;
   /** null when the job can run, otherwise why it cannot. */
-  blockedBy: 'insufficient_credits' | 'needs_purchased' | 'spending_limit' | null;
+  blockedBy:
+    | 'rendering_disabled'
+    | 'insufficient_credits'
+    | 'needs_purchased'
+    | 'spending_limit'
+    | null;
 }
 
 export const MAX_SECONDS = 24 * 60 * 60;

@@ -1,11 +1,17 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { FEATURES, type Status } from '../../shared/api';
+import { MCP_PATH } from '../../shared/oauth';
 import type { AppContext } from './env';
+import { renderingEnabled } from './lib/credits';
 import { ApiError } from './lib/http';
 import { accountRoutes } from './routes/account';
+import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { creditRoutes } from './routes/credits';
+import { demandRoutes } from './routes/demand';
+import { mcpRoutes } from './routes/mcp';
+import { connectionRoutes, consentRoutes, oauthRoutes, wellKnownRoutes } from './routes/oauth';
 import { paymentRoutes, webhookRoutes } from './routes/payments';
 import { projectRoutes } from './routes/projects';
 
@@ -49,8 +55,9 @@ app.get('/api/health', async (c) => {
   return c.json({ ok: database && authConfigured, database, authConfigured });
 });
 
-app.get('/api/status', (c) => {
+app.get('/api/status', async (c) => {
   const status: Status = {
+    renderingEnabled: await renderingEnabled(c.env.DB).catch(() => false),
     configured: (c.env.AUTH_PEPPER?.length ?? 0) >= 32,
     inviteRequired: Boolean(c.env.INVITE_CODE),
     features: FEATURES,
@@ -64,6 +71,14 @@ app.route('/api/account', accountRoutes);
 app.route('/api/credits', creditRoutes);
 app.route('/api/payments', paymentRoutes);
 app.route('/api/webhooks', webhookRoutes);
+app.route('/api/oauth', consentRoutes);
+app.route('/api/connections', connectionRoutes);
+app.route('/api/render-requests', demandRoutes);
+app.route('/api/admin', adminRoutes);
+// Used by Claude, not by this site's pages.
+app.route('/.well-known', wellKnownRoutes);
+app.route('/oauth', oauthRoutes);
+app.route(MCP_PATH, mcpRoutes);
 
 app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found.' } }, 404));
 

@@ -26,6 +26,8 @@ export interface Status {
   configured: boolean;
   inviteRequired: boolean;
   features: Feature[];
+  /** False until a render server has been approved and provisioned. */
+  renderingEnabled: boolean;
 }
 
 export const FEATURES: Feature[] = [
@@ -33,7 +35,7 @@ export const FEATURES: Feature[] = [
   { label: 'Projects', phase: 1, available: true },
   { label: 'Credit wallet, daily reset and price estimates', phase: 2, available: true },
   { label: 'Top-up by bank transfer (SePay)', phase: 3, available: true },
-  { label: 'Claude connection (Remote MCP)', phase: 4, available: false },
+  { label: 'Claude connection (Remote MCP)', phase: 4, available: true },
   { label: 'Voice library and voice generator', phase: 5, available: false },
   { label: 'Video upload, transcripts and analysis', phase: 6, available: false },
   { label: 'Timeline editing and rendering', phase: 7, available: false },

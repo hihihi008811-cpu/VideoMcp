@@ -53,13 +53,17 @@ subtitles 1, 720p render 30 = **70 Credits**. At 1080p it is 100. A buyer pays a
 
 | Item | Monthly |
 | --- | --- |
-| Render server (needed from phase 7) | ~1.2 million VND |
-| Cloudflare Workers Paid, if you outgrow the free plan | USD 5 |
+| Render server (only once the VPS policy is met, see the manifest) | ~1.2 million VND |
+| Cloudflare free plan (website and Claude connection) | 0 |
+| Cloudflare Workers Paid, only if you choose to leave the free plan | USD 5 |
 | SePay | free to 50 transactions, then from 120,000 VND |
 
 You need roughly **1.5 million VND of top-ups a month** (for example 50 of the 30,000 VND
 package) before this makes money, whatever the per-Credit prices are. A cheaper server
 (Hetzner CX33, EUR 8.49) was listed but could not be ordered in October 2026.
+
+A server is not rented on break-even alone: the owner's policy asks for 4 to 5 steady months
+and a cash reserve first. See [the policy](../PROJECT_MANIFEST.md#vps-acquisition-policy).
 
 On a paid SePay plan a transaction costs about 670 VND, almost 7% of a 10,000 VND top-up.
 Tax is not included in any figure here.

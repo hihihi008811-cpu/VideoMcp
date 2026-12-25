@@ -22,6 +22,14 @@ export function Dashboard({ user }: { user: User }) {
         <Link to="/wallet" className="secondary">
           Check prices
         </Link>
+        <Link to="/connect" className="secondary">
+          Connect Claude
+        </Link>
+        {user.role === 'admin' && (
+          <Link to="/admin/vps" className="secondary">
+            VPS readiness
+          </Link>
+        )}
       </p>
 
       <h2>Recent projects</h2>
@@ -41,7 +49,7 @@ export function Dashboard({ user }: { user: User }) {
       </ul>
 
       <h2>Build progress</h2>
-      <p className="muted">Video jobs appear here once rendering is built.</p>
+      <p className="muted">Video rendering is off until the studio has a render server.</p>
       <FeatureList features={FEATURES} />
     </>
   );

@@ -76,6 +76,7 @@ accountRoutes.delete('/', async (c) => {
     'sessions',
     'mcp_tokens',
     'oauth_codes',
+    'render_demand',
     'voice_favorites',
     'voice_recent',
     'video_jobs',

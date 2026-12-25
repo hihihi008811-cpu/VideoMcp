@@ -7,10 +7,11 @@ import {
   type RateUnit,
   type Wallet,
 } from '../../../shared/credits';
+import { DEMAND_MAX_MINUTES } from '../../../shared/vps';
 import { api, errorText } from '../api';
 import { ErrorText, Field } from '../components';
 import { History } from '../history';
-import { useAction } from '../hooks';
+import { useAction, useStatus } from '../hooks';
 import { Link } from '../router';
 import { Balances, count, useWallet } from '../wallet';
 
@@ -82,6 +83,7 @@ function Estimator({ wallet }: { wallet: Wallet }) {
   const [result, setResult] = useState<Estimate | null>(null);
   const action = useAction();
   const rate = rates.find((item) => item.operation === operation);
+  const rendering = useStatus()?.renderingEnabled ?? false;
 
   // An estimate is out of date once the balance or the limit changes.
   useEffect(() => setResult(null), [wallet]);
@@ -122,6 +124,9 @@ function Estimator({ wallet }: { wallet: Wallet }) {
               {item.label}
               {!item.dailyAllowed && (
                 <span className="muted small block">Purchased Credits only</span>
+              )}
+              {Boolean(item.needsServer) && !rendering && (
+                <span className="muted small block">Not available yet</span>
               )}
             </span>
             <span className="muted">
@@ -175,13 +180,50 @@ function Estimator({ wallet }: { wallet: Wallet }) {
           <p role="status">
             <strong>{count(result.total)} Credits</strong>: {count(result.fromDaily)} Daily and{' '}
             {count(result.fromPurchased)} Purchased.
+            {result.blockedBy === 'rendering_disabled' &&
+              ' This cannot run yet: the studio has no render server.'}
             {result.blockedBy === 'insufficient_credits' && ' You do not have enough Credits.'}
             {result.blockedBy === 'spending_limit' && ' This would pass your daily limit.'}
             {result.blockedBy === 'needs_purchased' &&
               ' Daily Credits cannot cover this, and you need more Purchased Credits.'}
           </p>
         )}
+        {result?.blockedBy === 'rendering_disabled' && operation.startsWith('render_') && (
+          <RenderRequest
+            key={`${operation}:${quantity}`}
+            resolution={operation === 'render_1080p' ? '1080p' : '720p'}
+            minutes={Math.min(DEMAND_MAX_MINUTES, Math.ceil(Number(quantity) / 60))}
+          />
+        )}
       </form>
+    </>
+  );
+}
+
+/** Tells the owner this is wanted. It is free and holds nothing. */
+function RenderRequest(props: { resolution: string; minutes: number }) {
+  const [sent, setSent] = useState(false);
+  const action = useAction();
+
+  function send() {
+    void action.run(async () => {
+      await api('/render-requests', 'POST', props);
+      setSent(true);
+    });
+  }
+
+  return (
+    <>
+      <ErrorText>{action.error}</ErrorText>
+      {sent ? (
+        <p role="status" className="notice">
+          Request recorded. Nothing was charged.
+        </p>
+      ) : (
+        <button type="button" disabled={action.busy} onClick={send}>
+          I need this render
+        </button>
+      )}
     </>
   );
 }

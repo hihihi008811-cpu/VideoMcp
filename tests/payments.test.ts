@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
 import { app } from '../worker/src/app';
 import { getWallet, reserve } from '../worker/src/lib/credits';
-import { createTestDb } from './d1';
+import { createTestDb, enableRendering } from './d1';
 
 const ORIGIN = 'https://videomcp.test';
 const SECRET = 'whsec_test_secret';
@@ -11,6 +11,7 @@ const ACCOUNT = '0123456789';
 
 function setup(extra: Record<string, string> = {}) {
   const { sqlite, d1 } = createTestDb();
+  enableRendering(sqlite);
   const env = {
     DB: d1,
     AUTH_PEPPER: 'p'.repeat(40),

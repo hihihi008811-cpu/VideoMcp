@@ -12,7 +12,7 @@ import {
   setSpendingLimit,
 } from '../worker/src/lib/credits';
 import { secondsUntilReset, vietnamDay } from '../worker/src/lib/vietnamTime';
-import { createTestDb } from './d1';
+import { createTestDb, enableRendering } from './d1';
 
 /** 2026-12-23 10:00 in Vietnam. */
 const MORNING = Date.UTC(2026, 11, 23, 3, 0, 0) / 1000;
@@ -22,6 +22,7 @@ const MIDNIGHT = LAST_SECOND + 1;
 
 function setup() {
   const { sqlite, d1 } = createTestDb();
+  enableRendering(sqlite);
   for (const id of ['u', 'v']) {
     sqlite.exec(`INSERT INTO users (id, email, display_name, password_hash, password_salt,
       created_at, updated_at) VALUES ('${id}', '${id}@example.com', 'U', 'h', 's', 1, 1)`);

@@ -86,10 +86,18 @@ export async function getWallet(db: D1Database, userId: string, at = now()): Pro
   return { ...row, resetsInSeconds: secondsUntilReset(at) };
 }
 
+export async function renderingEnabled(db: D1Database): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT value FROM app_settings WHERE key = 'rendering_enabled'`)
+    .first<{ value: number }>();
+  return row?.value === 1;
+}
+
 export async function getRates(db: D1Database): Promise<Rate[]> {
   const { results } = await db
     .prepare(
-      `SELECT operation, label, credits, unit, daily_allowed AS dailyAllowed
+      `SELECT operation, label, credits, unit, daily_allowed AS dailyAllowed,
+              needs_server AS needsServer
        FROM credit_rates ORDER BY position`,
     )
     .all<Rate>();
@@ -122,6 +130,8 @@ export async function estimate(
     0,
   );
   const fromDaily = Math.min(wallet.daily, wallet.freeLeft, dailyPayable);
+  const serverMissing =
+    lines.some((line) => rates.get(line.operation)!.needsServer) && !(await renderingEnabled(db));
   const overLimit =
     total > 0 && wallet.spendingLimit !== null && wallet.spentToday + total > wallet.spendingLimit;
   return {
@@ -129,8 +139,9 @@ export async function estimate(
     total,
     fromDaily,
     fromPurchased: total - fromDaily,
-    blockedBy:
-      total > wallet.daily + wallet.purchased
+    blockedBy: serverMissing
+      ? 'rendering_disabled'
+      : total > wallet.daily + wallet.purchased
         ? 'insufficient_credits'
         : total - fromDaily > wallet.purchased
           ? 'needs_purchased'
@@ -162,6 +173,14 @@ export async function reserve(
 ): Promise<{ reservation: Reservation; created: boolean }> {
   const { userId, operation, credits, idempotencyKey, source, jobId = null } = request;
   if (!Number.isInteger(credits) || credits < 0) throw new RangeError('invalid credit amount');
+  // The database enforces this too; checking first gives a clear message.
+  const needsServer = await db
+    .prepare('SELECT needs_server AS needsServer FROM credit_rates WHERE operation = ?1')
+    .bind(operation)
+    .first<{ needsServer: number }>();
+  if (needsServer?.needsServer && !(await renderingEnabled(db))) {
+    throw new ApiError(409, 'rendering_disabled', 'Video rendering is not available yet.');
+  }
   const id = crypto.randomUUID();
 
   const takeFrom = (bucket: 'daily' | 'purchased') =>

@@ -1,73 +1,128 @@
 # Project manifest
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Current phase
 
-Phase 3 (SePay top-up and repriced Credits): code complete, **not deployed, and not tried
-against real SePay**.
+Phase 4 (Claude connection) and the VPS acquisition policy: code complete, **not deployed,
+and not tried with the real Claude app or real SePay**.
+
+## VPS acquisition policy
+
+Set by the owner on 2026-12-24. It overrides any earlier "rent at 40 customers" idea.
+
+1. Do **not** rent or buy a server because one month reaches 40 paying customers.
+2. Require **4 to 5 consecutive months** of stable demand, averaging about **20 to 40 paying
+   customers** a month.
+3. Before acquiring one, verify recurring revenue, real rendering demand, operating costs,
+   and cash reserves covering at least **2 to 3 months** of server cost.
+4. An **admin-only "VPS readiness" page** shows monthly paying customers, revenue,
+   expenses, render demand and reserve funds.
+5. Meeting the thresholds only produces a **recommendation**. Never buy or rent
+   automatically.
+6. Until a server is manually approved **and** provisioned, heavy FFmpeg rendering stays
+   **disabled**.
+7. Keep the MCP infrastructure at **0 VND** on Cloudflare's free services where possible.
+8. Payments stay **SePay only**.
+
+### How the app applies it
+
+All conditions are judged on the last complete Vietnam calendar months. Admin accounts are
+never counted.
+
+| Condition | Default | Where to change it |
+| --- | --- | --- |
+| Months judged | 4 | `vps_required_months` (4 or 5) |
+| Average paying customers | at least 20 | `vps_min_average_customers` (not below 20) |
+| Every single month | at least 15 customers | `vps_min_month_customers` |
+| Recurring revenue | sales every month, 30% of buyers returning | `vps_min_returning_percent` |
+| Costs | average revenue ≥ average expenses + server cost | Server cost on the page (1,200,000 VND) |
+| Render demand from paying customers | 100 minutes a month on average, some every month | `vps_min_render_minutes` |
+| Cash reserve | 3 months of server cost, recorded in the last 45 days | `vps_reserve_months` (2 or 3) |
+
+The floor of 15, the 30% returning share and the 100 minutes are **our own reading** of
+"stable", "recurring" and "actual demand". Confirm or change them. The settings are rows in
+`app_settings`.
+
+"Revenue covers costs" is the hardest one. At 1.2 million VND a month for the server, 20
+customers must spend more than 60,000 VND each a month on average (40 customers: more than
+30,000), plus their share of other expenses.
+
+Rendering is off through `rendering_enabled = 0`. The database refuses to set it to 1
+without a standing approval, and refuses to hold Credits for server work while it is off.
+No code in this version sets it to 1: that step belongs to phase 7, when a server exists.
 
 ## Verified
 
-- 46 automated tests pass on the real SQL and migrations (Node's SQLite), including
-  forged, altered, old and repeated webhooks, a payment failing half way, and the free
-  limits.
-- The website builds. Scripted phone-browser runs passed for phases 1 to 3, with a test
-  webhook standing in for SePay and a placeholder for the QR image.
-- Rendering time was measured with FFmpeg (see `docs/PRICING.md`).
+- 61 automated tests pass on the real SQL and migrations (Node's SQLite).
+- The official MCP client signs in (discovery, registration, PKCE) and calls tools against
+  the app, on both the 2025 and 2026-07-28 protocol versions.
+- A scripted phone-browser run passed: approval screen, connection page, render request,
+  admin-only dashboard, manual approval and withdrawal.
+- The built server is 169 KiB compressed, well under the free plan's limit. A request took
+  about 2 ms of CPU in Node (the free plan allows 10).
+- The type check passed with stand-in types for Cloudflare and React.
 
 ## Not verified
 
-- No run on real Cloudflare Workers or D1; `wrangler` was never run.
-- No real SePay delivery or bank transfer. The signature format follows SePay's developer
+- No run on real Cloudflare Workers or D1; `wrangler` was never run. CPU time was not
+  measured there.
+- **Not connected from the real Claude app.** Behaviour follows Claude's connector
   documentation.
-- The type check used temporary stand-in types for Cloudflare and React. The GitHub
-  workflow runs the real one.
-- No lock file. Tests used Hono 4.13.18, React 19.2.8, esbuild 0.28.2, TypeScript 6.0.3
-  and tsx 4.23.12.
-- **No independent review of the Credit or payment code.** Do it before taking real money
-  from the public.
+- No real SePay delivery or bank transfer.
+- The type check with real types runs in the GitHub workflow.
+- No lock file. Tests used Hono 4.13.18, React 19.2.8, `@modelcontextprotocol/server`
+  2.3.1, zod 4.6.7, esbuild 0.28.2, TypeScript 6.0.3 and tsx 4.23.12.
+- **No independent review of the sign-in, Credit or payment code.** Do it before taking
+  real money from the public.
 
 ## Completed
 
 - Phase 1: configuration, unpack workflow, `migrations/0001` to `0004`, sign-in, projects,
   settings, deploy script.
 - Phase 2: `migrations/0005`, Credit engine, wallet and usage pages.
-- Phase 3: `migrations/0006_economy_sepay.sql`, `shared/payments.ts`,
-  `worker/src/lib/sepay.ts` and `payments.ts`, `worker/src/routes/payments.ts`,
-  `web/src/pages/TopUp.tsx` and `Payments.tsx`, `tests/payments.test.ts`,
-  `docs/PRICING.md`. SePay replaces the originally planned payment provider.
+- Phase 3: `migrations/0006`, SePay top-up and webhook, repriced Credits.
+- Phase 4: `migrations/0007`, OAuth server (`worker/src/lib/oauth.ts`), `/mcp`
+  (`worker/src/routes/mcp.ts`, `worker/src/mcp/server.ts`), approval and connection pages,
+  tools `service_status`, `get_credit_balance`, `estimate_cost`, `project_list`,
+  `project_create`, `render_request`.
+- VPS policy: render gate, demand records, `worker/src/lib/vps.ts`, `/admin/vps`.
 
 ## Pending
 
 | Phase | Work |
 | --- | --- |
-| 4 | OAuth server, `/mcp` endpoint, connection page, first MCP tools |
 | 5 | Voice provider research and licensing, adapters, library and generator pages |
-| 6 | R2 uploads, signed links, inspection, transcription, keyframes, analyzer page |
-| 7 | FFmpeg render server, queues, timeline editor, jobs page |
+| 6 | R2 uploads, signed links, inspection, transcription, analyzer page |
+| 7 | Render worker, queues, timeline editor, jobs page. **Server only under the policy above** |
 | 8 | Director workflow and confirmation step |
-| 9 | Security review, admin dashboard, end-to-end tests, final docs |
+| 9 | Security review, general admin tools, end-to-end tests, final docs |
+
+Phases 5 and 6 may need paid AI services or a payment method on Cloudflare. Check that
+against rule 7 before starting them.
 
 ## Dependencies
 
-Runtime: `hono`, `react`, `react-dom`.
+Runtime: `hono`, `react`, `react-dom`, `@modelcontextprotocol/server`, `zod`.
 Development: `typescript`, `esbuild`, `tsx`, `wrangler`, `@cloudflare/workers-types`,
-`@types/*`. Services: GitHub, Cloudflare Workers and D1, SePay with a bank account.
-Later: Cloudflare R2 and Queues, a paid render server.
+`@modelcontextprotocol/client`, `@types/*`. Services: GitHub, Cloudflare Workers and D1,
+SePay with a bank account.
 
 ## Known issues and open decisions
 
 - Nothing spends Credits yet. Prices for voices, analysis and cuts are estimates.
+- Render demand is what people say they want, not what they would pay for. Only paying
+  customers' minutes count, one entry per person, day and resolution (60 minutes at most).
+- Expenses and reserve are typed in by the admin; the app cannot check them with a bank.
+- "Recurring" means returning buyers: there are no subscriptions.
+- Deleting an account removes its render requests, so demand history can shrink.
+- Anyone can register an OAuth client, but only with Claude's callback or a local address.
 - If SePay gives up retrying a failed delivery, that payment is not credited automatically.
-- Wrong, duplicate and excess transfers need a manual refund. No admin screen until
-  phase 9. Do not edit balances by hand.
-- Selling prepaid Credits may carry tax, invoicing and refund-policy duties. Not researched.
-- Network-based eligibility can affect real users who share a mobile network address;
-  raise `eligible_signups_per_ip` if so.
+- Wrong, duplicate and excess transfers need a manual refund. Do not edit balances by hand.
+- Selling prepaid Credits may carry tax, invoicing and refund duties. Not researched.
+- Network-based eligibility can affect real users who share a mobile network address.
 - A few heavy users can use up the shared free budget for that day.
 - **No email verification or password reset.**
-- Migration 0006 replaces the price table, so earlier manual price edits are overwritten.
 - History cursors reveal roughly how many records exist across all users.
 - Minimum password length is checked only in the browser.
 - Someone who knows an email can trigger that account's 15-minute sign-in limit.

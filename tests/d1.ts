@@ -44,3 +44,15 @@ export function createTestDb() {
 
   return { sqlite, d1: d1 as any };
 }
+
+/** Records an approval and switches server work on, for tests of the Credit engine. */
+export function enableRendering(sqlite: ReturnType<typeof createTestDb>['sqlite']) {
+  sqlite.exec(`
+    INSERT OR IGNORE INTO users (id, email, display_name, password_hash, password_salt, role, status,
+      created_at, updated_at) VALUES ('approver', 'approver@test.invalid', 'Approver', '', '', 'admin',
+      'deleted', 1, 1);
+    INSERT INTO vps_decisions (id, decision, admin_id, snapshot_json, created_at)
+      VALUES ('test-approval', 'approved', 'approver', '{}', 1);
+    UPDATE app_settings SET value = 1 WHERE key = 'rendering_enabled';
+  `);
+}

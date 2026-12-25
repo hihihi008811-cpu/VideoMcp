@@ -7,7 +7,12 @@ import { ErrorText, Field } from '../components';
 import { useAction, useStatus } from '../hooks';
 import { Link, navigate } from '../router';
 
-export function AuthPage(props: { mode: 'login' | 'register'; onUser: (user: User) => void }) {
+export function AuthPage(props: {
+  mode: 'login' | 'register';
+  onUser: (user: User) => void;
+  /** Set when signing in on the way to something else: the address must not change. */
+  stay?: { note: string; onSwitch: () => void };
+}) {
   const register = props.mode === 'register';
   const status = useStatus();
   const [email, setEmail] = useState('');
@@ -25,13 +30,14 @@ export function AuthPage(props: { mode: 'login' | 'register'; onUser: (user: Use
         : { email, clientKey };
       const { user } = await api<{ user: User }>(`/auth/${props.mode}`, 'POST', body);
       props.onUser(user);
-      navigate('/dashboard');
+      if (!props.stay) navigate('/dashboard');
     });
   }
 
   return (
     <div className="narrow">
       <h1>{register ? 'Create your account' : 'Sign in'}</h1>
+      {props.stay && <p>{props.stay.note}</p>}
       {status && !status.configured && (
         <ErrorText>The site owner has not finished setting up sign-in (AUTH_PEPPER).</ErrorText>
       )}
@@ -66,9 +72,15 @@ export function AuthPage(props: { mode: 'login' | 'register'; onUser: (user: Use
       </form>
       <p className="muted">
         {register ? 'Already have an account? ' : 'New here? '}
-        <Link to={register ? '/login' : '/register'}>
-          {register ? 'Sign in' : 'Create account'}
-        </Link>
+        {props.stay ? (
+          <button type="button" onClick={props.stay.onSwitch}>
+            {register ? 'Sign in' : 'Create account'}
+          </button>
+        ) : (
+          <Link to={register ? '/login' : '/register'}>
+            {register ? 'Sign in' : 'Create account'}
+          </Link>
+        )}
       </p>
     </div>
   );

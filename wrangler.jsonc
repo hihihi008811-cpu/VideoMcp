@@ -9,7 +9,7 @@
     "directory": "dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/mcp", "/oauth/token", "/oauth/register", "/.well-known/*"]
   },
 
   // Do not edit database_id here: scripts/deploy.mjs fills it from the

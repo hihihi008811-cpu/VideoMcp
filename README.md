@@ -1,9 +1,10 @@
 # VideoMCP
 
-An AI video studio that Claude will control through Remote MCP.
+An AI video studio that Claude controls through Remote MCP.
 
-**Status: phase 3 of 9.** Accounts, projects, the Credit wallet and SePay top-ups work in
-tests. The Claude connection, voices, video analysis, editing and rendering are not built yet.
+**Status: phase 4 of 9.** Accounts, projects, the Credit wallet, SePay top-ups and the
+Claude connection work in tests. Voices, video analysis, editing and rendering are not built
+yet, and rendering stays off under the [VPS policy](PROJECT_MANIFEST.md#vps-acquisition-policy).
 
 - [Deploy from an Android phone](docs/DEPLOY.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -44,6 +45,12 @@ tests/       Tests over Node's built-in SQLite
 | `POST /api/credits/estimate` · `PATCH /api/credits/limit` | Cost estimate, daily limit |
 | `GET /api/payments` · `POST /api/payments/orders` · `GET /api/payments/orders/:id` | Top-up |
 | `POST /api/webhooks/sepay` | Signed SePay notification |
+| `POST /mcp` | Remote MCP endpoint (OAuth bearer token) |
+| `/.well-known/oauth-*` · `POST /oauth/register`, `/oauth/token` | Sign-in for Claude |
+| `GET, POST /api/oauth/authorize` | Approval screen |
+| `GET /api/connections` · `DELETE /api/connections/:id` | Connected apps |
+| `POST /api/render-requests` | Record render demand (free) |
+| `GET /api/admin/vps` and related | Admin only: VPS readiness |
 
 ## Credits
 
@@ -52,7 +59,7 @@ tests/       Tests over Node's built-in SQLite
 - Change prices or the allowance in the Cloudflare D1 console:
 
 ```sql
-UPDATE credit_rates SET credits = 3 WHERE operation = 'render_720p';
+UPDATE credit_rates SET credits = 40 WHERE operation = 'render_720p';
 UPDATE app_settings SET value = 50 WHERE key = 'daily_credits';
 ```
 

@@ -4,13 +4,13 @@
  Phone browser ─┐                        ┌─ D1: accounts, projects, credits, jobs
                 ├─► Cloudflare Worker ───┼─ R2: video, audio, exports   (phase 6)
  Claude ────────┘   website + API        └─ Queues                      (phase 7)
-   (Remote MCP,     + OAuth + /mcp                 │
-    phase 4)                                       ▼
+   (Remote MCP)     + OAuth + /mcp                 │
+                                                   ▼
                                       Render server with FFmpeg and AI models
-                                      (separate machine, phases 5 to 7)
+                                      (separate machine; only under the VPS policy)
 ```
 
-Only the website and API exist today.
+Today the Worker and D1 exist. Nothing else is needed or paid for.
 
 ## Decisions made now
 
@@ -20,7 +20,14 @@ Only the website and API exist today.
   using `AUTH_PEPPER`.
 - **Claude will sign in with OAuth 2.1.** Claude custom connectors use OAuth for
   per-user accounts; pasted personal tokens are not a general option. So VideoMCP must
-  be its own OAuth server (registration, PKCE, refresh). Tables are in migration 0004.
+  be its own OAuth server (registration, PKCE, refresh), in `worker/src/lib/oauth.ts`.
+  Only Claude's callback and local addresses can be registered. Codes and tokens are stored
+  as hashes; access tokens last an hour and refresh tokens rotate.
+- **`/mcp` is stateless** and uses the official TypeScript SDK (`createMcpHandler`), so no
+  Durable Object or session storage is needed. It serves current and newer protocol versions.
+- **Tools only list what works.** None can spend Credits, pay or delete.
+- **Rendering is gated in the database**, not only in code; see the
+  [VPS policy](../PROJECT_MANIFEST.md#vps-acquisition-policy).
 - **Balances are protected in the database**: non-negative checks and an append-only
   ledger.
 - **Every Credit change is one D1 batch**, which is one transaction. Conditions are inside

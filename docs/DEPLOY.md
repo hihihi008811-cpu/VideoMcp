@@ -9,7 +9,7 @@ can change slightly over time.
 1. Create a new repository named `videomcp` and tick **Add a README**.
 2. **Add file → Create new file**. As the name, type `.github/workflows/unpack.yml`
    (the slashes create folders). Paste the contents of `unpack.yml` and commit.
-3. **Add file → Upload files**, choose `videomcp-phase3.zip`, commit.
+3. **Add file → Upload files**, choose `videomcp-phase4.zip`, commit.
 4. Open the **Actions** tab and wait for **Unpack and check** to finish. A green tick
    means the type check, tests and build passed. If it is red, open the failed step,
    copy the error and send it to Claude.
@@ -83,11 +83,64 @@ this query in the D1 console. Refund them from your bank.
 SELECT * FROM bank_transactions WHERE outcome <> 'credited' ORDER BY received_at DESC;
 ```
 
+## 7. Connect Claude
+
+1. Open your site, sign in, and tap **Connect Claude** on the Dashboard. Copy the address.
+   It looks like `https://videomcp.<your-subdomain>.workers.dev/mcp`.
+2. In Chrome, open [claude.ai/customize/connectors](https://claude.ai/customize/connectors).
+3. **Add → Add custom connector**, paste the address, **Continue**. Keep **OAuth** as the
+   sign-in method, then **Add**.
+4. Connect. Your site opens: sign in and tap **Allow**.
+5. In a new chat, ask: "What is my VideoMCP Credit balance?"
+
+Claude's free plan allows one custom connector. Add it on the web; it should then be
+usable in the Claude Android app. Claude's menus can change.
+
+## 8. Make yourself the admin
+
+Register on your site, then run this in the Cloudflare D1 console with your email:
+
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
+```
+
+Reload the site. The Dashboard now has **VPS readiness**. Admin accounts are not counted as
+customers, so do not use this account to measure real sales.
+
+## 9. Server (VPS) policy
+
+**Do not rent or buy a server yet.** This version cannot use one: rendering is switched off
+and the render worker arrives in phase 7.
+
+The rule: get a server only after **4 to 5 consecutive months** averaging about **20 to 40
+paying customers**, with recurring revenue, real render demand, known operating costs, and
+cash set aside for **2 to 3 months** of server cost. One good month, even with 40
+customers, is not enough. The exact conditions are in
+[PROJECT_MANIFEST.md](../PROJECT_MANIFEST.md#vps-acquisition-policy).
+
+Once a month, on **VPS readiness**:
+
+1. Record what the service cost in the month just ended (enter 0 if nothing).
+2. Record the cash you have set aside for a server.
+3. Read the conditions.
+
+"All conditions are met" is **advice only**. **Record approval** saves your decision and
+the figures you saw. It buys nothing and does not switch rendering on. You would still
+choose and pay for the server yourself.
+
+## Staying at 0 VND
+
+The website and Claude connection use Cloudflare Workers, D1 and static files, which have
+free plans (Workers Free: 100,000 requests a day, 10 ms of CPU per request). Do not upgrade
+to a paid plan unless you decide to. When a free limit is reached, requests fail until it
+resets. File storage (R2, phase 6) may ask for a payment method; check before then.
+SePay's free plan covers 50 transactions a month.
+
 ## Updating in later phases
 
 Upload the new ZIP to the top of the repository. The workflow unpacks it. Cloudflare
-should then build again by itself and add any new database tables. Check `/api/health` after. If it does not, make any small edit to
-`README.md` on GitHub to trigger a build.
+should then build again by itself and add any new database tables. Check `/api/health`
+after. If it does not, make any small edit to `README.md` on GitHub to trigger a build.
 
 ## Problems
 
@@ -97,6 +150,8 @@ should then build again by itself and add any new database tables. Check `/api/h
 | Authorization error at the D1 migration step | Edit the build's API token in your Cloudflare profile and add **D1: Edit**. Retry. |
 | `"authConfigured": false` | `AUTH_PEPPER` is missing or shorter than 32 characters. |
 | `"database": false` | Migrations did not run. Check the deploy log. |
+| Claude cannot connect | The address must end in `/mcp`. Open `<your site>/.well-known/oauth-protected-resource/mcp`: it should show JSON. |
+| "This connection request is not recognised" | Remove the connector in Claude and add it again. |
 | Workflow cannot push | Repository **Settings → Actions → General → Workflow permissions** → allow read and write. |
 
 ## Local development (computer only)
