@@ -119,7 +119,7 @@ export async function syncVoices(env: Env, providerId: unknown, at = now()): Pro
          ${field('speed')}, ${field('pitch')}, ${field('engine')}
        FROM json_each(?1) WHERE true
        ON CONFLICT (id) DO UPDATE SET
-         rate_operation = excluded.rate_operation, commercial_use = excluded.commercial_use,
+         name = excluded.name, rate_operation = excluded.rate_operation, commercial_use = excluded.commercial_use,
          license_name = excluded.license_name, license_url = excluded.license_url,
          license_note = excluded.license_note, supports_speed = excluded.supports_speed,
          supports_pitch = excluded.supports_pitch, engine_json = excluded.engine_json`,

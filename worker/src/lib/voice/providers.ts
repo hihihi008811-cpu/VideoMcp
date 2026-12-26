@@ -115,7 +115,8 @@ export function piperCatalog(index: Record<string, any>): Catalog {
     const checked = PIPER_CHECKED[key];
     models.push({
       key,
-      name: `${entry.name} (${entry.quality})`,
+      // Unique per provider in the database: the same name recurs across languages.
+      name: `${entry.name} (${language}, ${entry.quality})`,
       rateOperation: 'tts_device',
       commercialUse: checked ? 'restricted' : 'unreviewed',
       enabledByDefault: false,
@@ -334,7 +335,9 @@ export function makeFpt(wait: (seconds: number) => Promise<unknown> = sleep): Pr
       // The file appears a little after the answer.
       for (const seconds of FPT_WAITS) {
         await wait(seconds);
-        const file = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(TIMEOUT) });
+        // Never followed, so the host check above holds. Workers at this compatibility date
+        // throw on 'error'; a redirect answer is simply not ok.
+        const file = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT) });
         if (!file.ok) continue;
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (bytes.length === 0) continue;

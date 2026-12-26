@@ -24,6 +24,9 @@ export const PIPER_INDEX = Object.fromEntries(
       Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`p${100 + i}`, i])),
     ),
     piperVoice('de_DE-thorsten_emotional-medium', { amused: 0, neutral: 4, sleepy: 6 }),
+    // The real list repeats a name and quality across languages.
+    piperVoice('da_DK-talesyntese-medium'),
+    piperVoice('no_NO-talesyntese-medium'),
   ].map((voice) => [voice.key, voice]),
 );
 

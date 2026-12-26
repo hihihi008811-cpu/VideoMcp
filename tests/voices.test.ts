@@ -151,8 +151,9 @@ test('a voice the provider drops is hidden, and returns as a favorite', async ()
 
 test('Piper voices stay hidden until an admin accepts the licence', async () => {
   const t = await setup({});
-  // 1 Vietnamese, 40 LibriTTS speakers and 1 German voice. Research-only ones are left out.
-  assert.equal((await t.sync('piper')).data.found, 42);
+  // 1 Vietnamese, 40 LibriTTS speakers, 1 German, 1 Danish and 1 Norwegian voice.
+  // Research-only ones are left out.
+  assert.equal((await t.sync('piper')).data.found, 44);
   assert.equal((await t.list()).voices.length, 0);
 
   const ids = ['piper:vi_VN-vais1000-medium', 'piper:en_US-libritts_r-medium'];
@@ -409,8 +410,11 @@ test('FPT: the finished file is fetched only from FPT', async () => {
   let address = 'https://file01.fpt.ai/audio.mp3';
   let tries = 0;
   const asked: string[] = [];
-  globalThis.fetch = (async (input: any) => {
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
     const url = String(input);
+    // Workers at this compatibility date reject 'error'.
+    assert.notEqual(init?.redirect, 'error');
+    if (url.endsWith('.mp3')) assert.equal(init?.redirect, 'manual');
     asked.push(url);
     if (url === 'https://api.fpt.ai/hmi/tts/v5') return Response.json({ error: 0, async: address });
     return ++tries < 3 ? new Response('', { status: 404 }) : new Response(new Uint8Array([1, 2]));
