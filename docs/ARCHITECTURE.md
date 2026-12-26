@@ -25,7 +25,8 @@ Today the Worker and D1 exist. Nothing else is needed or paid for.
   as hashes; access tokens last an hour and refresh tokens rotate.
 - **`/mcp` is stateless** and uses the official TypeScript SDK (`createMcpHandler`), so no
   Durable Object or session storage is needed. It serves current and newer protocol versions.
-- **Tools only list what works.** None can spend Credits, pay or delete.
+- **Tools only list what works.** None can buy Credits or delete. Only `voice_generate` can
+  spend, and only after the person turns that on in Settings and confirms the price.
 - **Rendering is gated in the database**, not only in code; see the
   [VPS policy](../PROJECT_MANIFEST.md#vps-acquisition-policy).
 - **Balances are protected in the database**: non-negative checks and an append-only
@@ -35,9 +36,19 @@ Today the Worker and D1 exist. Nothing else is needed or paid for.
 - **Jobs reserve, then capture or release.** These are server functions in
   `worker/src/lib/credits.ts`; no web endpoint can add or refund Credits.
 - **Daily Credits reset on first use** each Vietnam calendar day; no midnight timer.
-- **Payments are bank transfers reported by SePay.** Each order has a unique transfer note.
-  The webhook is HMAC-signed, every step can be repeated safely, and one bank transaction
-  can pay for only one order.
+- **Payments are bank transfers approved by an admin.** Each order has a unique transfer note.
+  Approval is one database batch; the bank transaction code is unique across orders; decisions
+  go to an append-only history. The signed SePay webhook calls the same approval function, so
+  turning it on later changes no billing code. It never overrules a rejection.
+- **Voices: one adapter per provider** (`worker/src/lib/voice/providers.ts`). The library holds
+  only voices a provider reports. Piper is listed from its model index and stays hidden until
+  an admin accepts each model's licence.
+- **Piper runs on the user's device**, in a sandboxed frame (`web/public/engine/`) with no
+  access to the site's cookies or storage. It loads the ONNX runtime and the phonemizer from
+  public CDNs at fixed versions. The phonemizer contains espeak-ng (GPL-3.0).
+- **Paid speech: reserve, make, save, capture.** A failure releases the hold. Audio can be read
+  only after the charge is final. It is kept for one hour in D1 as a delivery buffer; an hourly
+  job removes it and refunds abandoned holds.
 - **Deleted accounts are anonymised**, not removed, so financial records stay intact.
 
 ## Planned design (not built)
@@ -49,5 +60,3 @@ Today the Worker and D1 exist. Nothing else is needed or paid for.
 - **Claude is the vision model and writer.** MCP tools can return images, so
   `video_keyframes` can hand frames to Claude to look at, and Claude writes scripts and
   storyboards itself. The server then needs no paid language or vision model for these.
-- **Voices**: one adapter per provider feeds the registry. A voice is listed only when
-  its provider reports it and its license has been reviewed.

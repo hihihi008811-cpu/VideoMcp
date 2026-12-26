@@ -360,19 +360,20 @@ export async function release(
 }
 
 /**
- * Adds bought Credits once per payment reference. Only call this for money that a
- * verified SePay webhook reported.
+ * The batch statements that add bought Credits once per reference. `reviewId` ties them
+ * to a payment decision made earlier in the same batch: without it, nothing is added.
  */
-export async function grantPurchased(
+export function purchaseStatements(
   db: D1Database,
   userId: string,
   credits: number,
   reference: string,
-  at = now(),
-): Promise<{ added: boolean }> {
+  at: number,
+  reviewId: string | null = null,
+): { entryId: string; statements: D1PreparedStatement[] } {
   if (!Number.isInteger(credits) || credits <= 0) throw new RangeError('invalid credit amount');
   const entryId = crypto.randomUUID();
-  await db.batch([
+  const statements = [
     ...resetStatements(db, userId, at),
     db
       .prepare(
@@ -381,9 +382,10 @@ export async function grantPurchased(
          SELECT ?1, user_id, 'purchased', ?3, purchased_balance + ?3, 'purchase', 'payment', ?4,
            'purchase:' || ?4, ?5
          FROM credit_wallets WHERE user_id = ?2
+           AND (?6 IS NULL OR EXISTS (SELECT 1 FROM payment_reviews WHERE id = ?6))
          ON CONFLICT (idempotency_key) DO NOTHING`,
       )
-      .bind(entryId, userId, credits, reference, at),
+      .bind(entryId, userId, credits, reference, at, reviewId),
     db
       .prepare(
         `UPDATE credit_wallets
@@ -391,7 +393,20 @@ export async function grantPurchased(
          WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM credit_ledger WHERE id = ?1)`,
       )
       .bind(entryId, userId, credits, at),
-  ]);
+  ];
+  return { entryId, statements };
+}
+
+/** Adds bought Credits once per payment reference. Payments go through lib/payments.ts. */
+export async function grantPurchased(
+  db: D1Database,
+  userId: string,
+  credits: number,
+  reference: string,
+  at = now(),
+): Promise<{ added: boolean }> {
+  const { entryId, statements } = purchaseStatements(db, userId, credits, reference, at);
+  await db.batch(statements);
   const added = await db.prepare('SELECT 1 FROM credit_ledger WHERE id = ?1').bind(entryId).first();
   return { added: Boolean(added) };
 }

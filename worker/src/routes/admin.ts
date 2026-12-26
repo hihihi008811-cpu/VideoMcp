@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppContext } from '../env';
 import { ApiError, readJson } from '../lib/http';
+import { adminOrders, approveOrder, rejectOrder, reviewHistory } from '../lib/payments';
 import {
   approveVps,
   recordExpense,
@@ -11,6 +12,7 @@ import {
   vpsReport,
 } from '../lib/vps';
 import { requireUser } from '../lib/session';
+import { adminVoices, setModelsEnabled, syncVoices } from '../lib/voice/catalog';
 
 // To everyone else these routes do not exist.
 const requireAdmin = createMiddleware<AppContext>(async (c, next) => {
@@ -55,4 +57,49 @@ adminRoutes.post('/vps/approve', async (c) => {
 adminRoutes.post('/vps/revoke', async (c) => {
   await revokeVps(c.env.DB, c.get('user').id, (await readJson(c)).note);
   return c.json({ report: await vpsReport(c.env.DB) });
+});
+
+const paymentsView = async (db: D1Database, code?: string) => ({
+  orders: await adminOrders(db, code),
+  reviews: await reviewHistory(db),
+});
+
+adminRoutes.get('/payments', async (c) =>
+  c.json(await paymentsView(c.env.DB, c.req.query('code'))),
+);
+
+adminRoutes.post('/payments/:id/approve', async (c) => {
+  const body = await readJson(c);
+  if (body.confirm !== true) {
+    throw new ApiError(400, 'not_confirmed', 'Tick the box to confirm the money arrived.');
+  }
+  await approveOrder(c.env.DB, {
+    orderId: c.req.param('id'),
+    source: 'admin',
+    adminId: c.get('user').id,
+    receivedVnd: body.receivedVnd,
+    bankReference: body.bankReference,
+    note: body.note,
+  });
+  return c.json(await paymentsView(c.env.DB));
+});
+
+adminRoutes.post('/payments/:id/reject', async (c) => {
+  const body = await readJson(c);
+  await rejectOrder(c.env.DB, c.req.param('id'), c.get('user').id, body.reason);
+  return c.json(await paymentsView(c.env.DB));
+});
+
+adminRoutes.get('/voices', async (c) => c.json(await adminVoices(c.env)));
+
+adminRoutes.post('/voices/sync', async (c) => {
+  const { provider } = await readJson(c);
+  const found = await syncVoices(c.env, provider);
+  return c.json({ found, ...(await adminVoices(c.env)) });
+});
+
+adminRoutes.post('/voices/enable', async (c) => {
+  const { ids, enabled, accepted } = await readJson(c);
+  await setModelsEnabled(c.env.DB, ids, enabled, accepted);
+  return c.json(await adminVoices(c.env));
 });

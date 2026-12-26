@@ -18,6 +18,7 @@ function setup(extra: Record<string, string> = {}) {
     SEPAY_WEBHOOK_SECRET: SECRET,
     SEPAY_ACCOUNT: ACCOUNT,
     SEPAY_BANK: 'Vietcombank',
+    SEPAY_AUTO_CREDIT: 'on',
     ...extra,
   };
 
@@ -105,8 +106,8 @@ test('VietinBank transfers carry the SEVQR marker', async () => {
   assert.match((await order(cookie)).data.order.transfer.content, /^SEVQR VMC\d{10}$/);
 });
 
-test('top-up is refused until SePay is configured', async () => {
-  const { register, order, webhook } = setup({ SEPAY_WEBHOOK_SECRET: '' });
+test('top-up is refused until a receiving account is configured', async () => {
+  const { register, order, webhook } = setup({ SEPAY_ACCOUNT: '' });
   const { cookie } = await register();
   assert.equal((await order(cookie)).status, 503);
   assert.equal((await webhook({})).status, 503);

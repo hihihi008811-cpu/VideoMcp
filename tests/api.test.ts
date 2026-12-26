@@ -242,7 +242,7 @@ test('the wallet API shows balances, estimates, limits and history', async () =>
   assert.equal(wallet.daily, 100);
   assert.equal(wallet.purchased, 0);
   assert.ok(wallet.resetsInSeconds >= 1 && wallet.resetsInSeconds <= 86_400);
-  assert.equal((await call('GET', '/api/credits/rates', { cookie })).data.rates.length, 12);
+  assert.equal((await call('GET', '/api/credits/rates', { cookie })).data.rates.length, 13);
 
   const quote = await call('POST', '/api/credits/estimate', {
     cookie,

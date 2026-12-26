@@ -53,6 +53,25 @@ accountRoutes.post('/password', async (c) => {
   return c.json({ ok: true });
 });
 
+// Whether Claude may spend Credits on voices without a tap on this site.
+accountRoutes.get('/claude-spending', async (c) => {
+  const row = await c.env.DB.prepare('SELECT mcp_can_spend AS allowed FROM users WHERE id = ?')
+    .bind(c.get('user').id)
+    .first<{ allowed: number }>();
+  return c.json({ allowed: row?.allowed === 1 });
+});
+
+accountRoutes.patch('/claude-spending', async (c) => {
+  const { allowed } = await readJson(c);
+  if (typeof allowed !== 'boolean') {
+    throw new ApiError(400, 'invalid_value', 'Choose on or off.');
+  }
+  await c.env.DB.prepare('UPDATE users SET mcp_can_spend = ?, updated_at = ? WHERE id = ?')
+    .bind(allowed ? 1 : 0, now(), c.get('user').id)
+    .run();
+  return c.json({ allowed });
+});
+
 accountRoutes.post('/sign-out-all', async (c) => {
   await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(c.get('user').id).run();
   clearSessionCookie(c);
@@ -79,6 +98,7 @@ accountRoutes.delete('/', async (c) => {
     'render_demand',
     'voice_favorites',
     'voice_recent',
+    'voice_clips',
     'video_jobs',
     'assets',
     'projects',

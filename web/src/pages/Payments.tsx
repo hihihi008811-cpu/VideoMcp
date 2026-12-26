@@ -7,7 +7,13 @@ import { useAction } from '../hooks';
 import { Link } from '../router';
 import { count } from '../wallet';
 
-const STATUS = { paid: 'Paid', pending: 'Waiting', expired: 'Not paid' };
+const STATUS = {
+  paid: 'Paid',
+  pending: 'Waiting',
+  expired: 'Not paid',
+  review: 'Being checked',
+  rejected: 'Rejected',
+};
 
 export function Payments() {
   const [orders, setOrders] = useState<Order[] | null>(null);
@@ -28,7 +34,9 @@ export function Payments() {
           <li key={order.id} className="row">
             <span>
               {count(order.amountVnd)} VND for {count(order.credits)} Credits
-              <span className="muted small block">{when.format(order.createdAt * 1000)}</span>
+              <span className="muted small block">
+                {order.code}, {when.format(order.createdAt * 1000)}
+              </span>
             </span>
             {order.status === 'paid' ? (
               <span className="state on">{STATUS.paid}</span>

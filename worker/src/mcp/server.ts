@@ -2,6 +2,8 @@
 // analyses or renders media, and nothing can spend money or delete anything.
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { Voice } from '../../../shared/voices';
+import type { Env } from '../env';
 import { FEATURES } from '../../../shared/api';
 import { ASPECT_RATIOS } from '../../../shared/validation';
 import { DEMAND_MAX_MINUTES, DEMAND_RESOLUTIONS } from '../../../shared/vps';
@@ -10,22 +12,26 @@ import { recordRenderDemand } from '../lib/demand';
 import { ApiError } from '../lib/http';
 import { createProject, listProjects } from '../lib/projects';
 import { rateLimit } from '../lib/rateLimit';
+import { findVoice, searchVoices, voiceFacets } from '../lib/voice/catalog';
+import { generate, quote } from '../lib/voice/speech';
 
 const INSTRUCTIONS = `VideoMCP is a video studio that is still being built.
-Today you can check the person's Credits, look up prices, list and create projects, and record
-that they want a video rendered. It cannot yet generate voices, transcribe, analyse, edit or
-render video: say so plainly instead of implying work was done. You cannot buy Credits, spend
-them or delete anything.`;
+Today you can check the person's Credits, look up prices, list and create projects, search
+voices and make speech with them, and record that they want a video rendered. It cannot yet
+transcribe, analyse, edit or render video: say so plainly instead of implying work was done.
+You cannot buy Credits or delete anything. Credits are spent only by voice_generate: tell the
+person the price and get their yes before you send confirm_credits.`;
 
 export interface ToolContext {
-  db: D1Database;
+  env: Env;
   userId: string;
   origin: string;
 }
 
-export function buildServer({ db, userId, origin }: ToolContext): McpServer {
+export function buildServer({ env, userId, origin }: ToolContext): McpServer {
+  const db = env.DB;
   const server = new McpServer(
-    { name: 'videomcp', title: 'VideoMCP', version: '0.4.0' },
+    { name: 'videomcp', title: 'VideoMCP', version: '0.5.0' },
     { instructions: INSTRUCTIONS },
   );
 
@@ -178,6 +184,151 @@ export function buildServer({ db, userId, origin }: ToolContext): McpServer {
           rendered: false,
           charged: 0,
           note: 'Rendering is not available yet. The request helps decide when to add a server.',
+        };
+      }),
+  );
+
+  const voicePage = (id: string) => `${origin}/voice?voice=${encodeURIComponent(id)}`;
+  const summary = (voice: Voice) => ({
+    voice_id: voice.id,
+    name: voice.name,
+    language: voice.language,
+    accent: voice.accent,
+    gender: voice.gender,
+    madeOn: voice.engine === 'device' ? "the person's device (free)" : 'server (paid)',
+    creditsPer1000Characters: voice.creditsPer1000,
+  });
+
+  server.registerTool(
+    'voice_list',
+    {
+      title: 'Search voices',
+      description:
+        'Search the voice library. Vietnamese voices come first. Filter by language code ' +
+        '(vi-VN, en-US), accent (north, central, south) or gender.',
+      inputSchema: z.object({
+        query: z.string().max(100).optional(),
+        language: z.string().max(20).optional(),
+        accent: z.enum(['north', 'central', 'south']).optional(),
+        gender: z.enum(['female', 'male', 'neutral', 'unknown']).optional(),
+        cursor: z.string().max(300).optional().describe('From the previous answer, for more.'),
+      }),
+      annotations: reads,
+    },
+    ({ query, ...filters }) =>
+      run(async () => {
+        const [page, facets] = await Promise.all([
+          searchVoices(env, userId, { ...filters, q: query, limit: 15 }),
+          voiceFacets(env),
+        ]);
+        return {
+          voices: page.voices.map(summary),
+          nextCursor: page.next,
+          totalInLibrary: facets.total,
+          providersNotConfigured: facets.providers
+            .filter((provider) => !provider.configured)
+            .map((provider) => provider.name),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'voice_preview',
+    {
+      title: 'Hear a voice',
+      description: 'A link where the person can listen to a voice for free. You cannot hear it.',
+      inputSchema: z.object({ voice_id: z.string().max(200) }),
+      annotations: reads,
+    },
+    ({ voice_id }) =>
+      run(async () => {
+        const { voice } = await findVoice(env, userId, voice_id);
+        return {
+          ...summary(voice),
+          listenAt: voice.sampleUrl ?? voicePage(voice.id),
+          license: voice.license,
+        };
+      }),
+  );
+
+  server.registerTool(
+    'voice_generate',
+    {
+      title: 'Make speech',
+      description:
+        'Turn text into speech with one voice. Call first without confirm_credits to get the ' +
+        'price. After the person agrees to that price, call again with confirm_credits and a ' +
+        'request_id; reuse the same request_id only to retry that same request. Device voices ' +
+        'cannot be made here: the answer is a link for the person to open.',
+      inputSchema: z.object({
+        voice_id: z.string().max(200),
+        text: z.string().min(1).max(5000),
+        speed: z.number().optional(),
+        pitch: z.number().optional(),
+        confirm_credits: z.number().int().min(0).optional(),
+        request_id: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).optional(),
+      }),
+      annotations: writes,
+    },
+    ({ voice_id, text, speed, pitch, confirm_credits, request_id }) =>
+      run(async () => {
+        const { voice } = await findVoice(env, userId, voice_id);
+        // The text goes after '#', which browsers never send to a server.
+        const link = `${voicePage(voice.id)}#text=${encodeURIComponent(text)}`;
+        if (voice.engine === 'device') {
+          return {
+            generated: false,
+            charged: 0,
+            reason: "This voice is made on the person's own device. They tap Generate there.",
+            openToGenerate: link,
+          };
+        }
+        const price = await quote(env, userId, { voiceId: voice_id, text, speed, pitch });
+        const allowed = await db
+          .prepare('SELECT mcp_can_spend AS allowed FROM users WHERE id = ?')
+          .bind(userId)
+          .first<{ allowed: number }>();
+        if (allowed?.allowed !== 1) {
+          return {
+            generated: false,
+            charged: 0,
+            credits: price.credits,
+            reason:
+              'Spending from Claude is off. The person can generate on the website, or turn on ' +
+              `"Claude may spend Credits" at ${origin}/settings.`,
+            openToGenerate: link,
+          };
+        }
+        if (confirm_credits === undefined || !request_id) {
+          const wallet = await getWallet(db, userId);
+          return {
+            generated: false,
+            charged: 0,
+            credits: price.credits,
+            characters: price.characters,
+            purchasedCredits: wallet.purchased,
+            next: 'Ask the person, then call again with confirm_credits and a new request_id.',
+          };
+        }
+        await limitWrites();
+        const { clip, charged } = await generate(
+          env,
+          userId,
+          {
+            voiceId: voice_id,
+            text,
+            speed,
+            pitch,
+            expectedCredits: confirm_credits,
+            requestId: request_id,
+          },
+          'mcp',
+        );
+        return {
+          generated: true,
+          charged,
+          listenAt: `${origin}/voice?clip=${clip.id}`,
+          keptForMinutes: Math.max(0, Math.floor((clip.expiresAt - clip.createdAt) / 60)),
         };
       }),
   );

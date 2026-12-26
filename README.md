@@ -2,9 +2,11 @@
 
 An AI video studio that Claude controls through Remote MCP.
 
-**Status: phase 4 of 9.** Accounts, projects, the Credit wallet, SePay top-ups and the
-Claude connection work in tests. Voices, video analysis, editing and rendering are not built
-yet, and rendering stays off under the [VPS policy](PROJECT_MANIFEST.md#vps-acquisition-policy).
+**Status: phase 5 of 9.** Accounts, projects, the Credit wallet, QR top-ups approved by an
+admin, the Claude connection and the voice generator work in tests. Not deployed, and not tried
+with a real voice provider or a real Piper model. Video analysis, editing and rendering are not
+built yet, and rendering stays off under the
+[VPS policy](PROJECT_MANIFEST.md#vps-acquisition-policy).
 
 - [Deploy from an Android phone](docs/DEPLOY.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -44,7 +46,13 @@ tests/       Tests over Node's built-in SQLite
 | `GET /api/credits`, `/rates`, `/history`, `/usage` | Balances, prices, history |
 | `POST /api/credits/estimate` · `PATCH /api/credits/limit` | Cost estimate, daily limit |
 | `GET /api/payments` · `POST /api/payments/orders` · `GET /api/payments/orders/:id` | Top-up |
-| `POST /api/webhooks/sepay` | Signed SePay notification |
+| `POST /api/payments/orders/:id/claim` | "I have transferred" (adds nothing) |
+| `GET /api/admin/payments` · `POST /api/admin/payments/:id/approve`, `reject` | Admin only |
+| `POST /api/webhooks/sepay` | Signed SePay notification (off by default) |
+| `GET /api/voices`, `/facets`, `/one` · `PUT /api/voices/favorite` · `POST /api/voices/used` | Voice library |
+| `POST /api/voices/preview`, `/speech` · `GET /api/voices/clips`, `/clips/:id` | Listen and generate |
+| `GET /api/admin/voices` · `POST /api/admin/voices/sync`, `enable` | Admin only: fill the library |
+| `GET, PATCH /api/account/claude-spending` | Let Claude spend Credits (off by default) |
 | `POST /mcp` | Remote MCP endpoint (OAuth bearer token) |
 | `/.well-known/oauth-*` · `POST /oauth/register`, `/oauth/token` | Sign-in for Claude |
 | `GET, POST /api/oauth/authorize` | Approval screen |

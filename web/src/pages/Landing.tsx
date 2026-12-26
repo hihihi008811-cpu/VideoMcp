@@ -7,8 +7,8 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
     <>
       <h1 className="hero">A video studio you direct by talking to Claude.</h1>
       <p className="lead">
-        This is an early build. You can create an account, set up projects, top up and check what
-        jobs will cost. Editing, voices and rendering are still being built.
+        This is an early build. You can create an account, set up projects, top up, make voices and
+        check what jobs will cost. Editing and rendering are still being built.
       </p>
       <p>
         <Link to={signedIn ? '/dashboard' : '/register'} className="button">

@@ -46,7 +46,7 @@ mcpRoutes.all('/', async (c) => {
   }
 
   const handler = createMcpHandler(
-    () => buildServer({ db: c.env.DB, userId: grant.userId, origin }),
+    () => buildServer({ env: c.env, userId: grant.userId, origin }),
     // Stateless Worker: no subscriptions or keep-alive timers.
     { maxSubscriptions: 0, keepAliveMs: 0, maxRequestBodySize: 64 * 1024 },
   );

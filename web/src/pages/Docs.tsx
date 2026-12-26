@@ -25,9 +25,22 @@ export function Docs() {
       </p>
       <h2>Topping up</h2>
       <p>
-        Choose a package, then transfer the exact amount with the transfer note shown. SePay reports
-        the transfer and the Credits are added automatically. If you paid and nothing arrives,
-        contact the site owner with your bank receipt.
+        Choose a package, transfer the exact amount with the transfer note shown, then tap “I have
+        transferred”. The site owner checks the money in their bank and approves the order. Credits
+        are added only after approval. If you paid and nothing arrives, contact the site owner with
+        your bank receipt and order code.
+      </p>
+      <h2>Voices</h2>
+      <p>
+        Open <Link to="/voice">Voice</Link>, choose a voice, write your text and generate. Some
+        voices are made on your own phone: they are free and the text stays on the phone. Others
+        come from a paid provider: your text is sent to it, and the price is shown on the button
+        before you pay with Purchased Credits. If generation fails, the Credits are returned. Paid
+        audio is kept for about an hour so you can download it again.
+      </p>
+      <p>
+        Use voices only for content you have the right to make. Do not use them to pretend to be a
+        real person or to mislead anyone. Some voice licences ask you to credit the source.
       </p>
       <h2>Connecting Claude</h2>
       <p>
@@ -36,8 +49,8 @@ export function Docs() {
       </p>
       <p>
         Through this connection Claude can read your Credit balance and prices, list and create
-        projects, and record that you want something rendered. It cannot spend Credits, delete
-        anything or change your account.
+        projects, search voices, and record that you want something rendered. It can spend Credits
+        on voices only if you turn that on in Settings. It cannot buy Credits or delete anything.
       </p>
       <h2>Video rendering</h2>
       <p>
@@ -48,7 +61,8 @@ export function Docs() {
       <h2>Your data</h2>
       <p>
         The site stores your name, email, a keyed hash derived from your password, your projects,
-        any render requests and hashed sign-in tokens for connected apps.
+        any render requests, favorite and recent voices, paid audio for about an hour, payment
+        records and hashed sign-in tokens for connected apps.
         You can delete your account in Settings. After
         deletion a scrambled fingerprint of your email is kept for up to two days, so that signing up
         again cannot refill that day's Credits. A scrambled fingerprint of your network address is kept

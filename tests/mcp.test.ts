@@ -4,8 +4,11 @@ import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { app } from '../worker/src/app';
 import { sha256 } from '../worker/src/lib/crypto';
+import { grantPurchased } from '../worker/src/lib/credits';
 import { grantToken, verifyAccessToken } from '../worker/src/lib/oauth';
+import { syncVoices } from '../worker/src/lib/voice/catalog';
 import { createTestDb } from './d1';
+import { fakeProviders } from './voice-fixtures';
 
 const ORIGIN = 'https://videomcp.test';
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
@@ -13,9 +16,9 @@ const PEPPER = 'p'.repeat(40);
 const KEY = 'a'.repeat(43);
 const VERIFIER = 'v'.repeat(64);
 
-async function setup() {
+async function setup(extra: Record<string, string> = {}) {
   const db = createTestDb();
-  const env = { DB: db.d1, AUTH_PEPPER: PEPPER };
+  const env = { DB: db.d1, AUTH_PEPPER: PEPPER, ...extra };
   const send = async (input: string | URL | Request, init?: RequestInit) =>
     app.fetch(new Request(input, init), env);
 
@@ -131,6 +134,9 @@ for (const [era, negotiation] of [
       'project_list',
       'render_request',
       'service_status',
+      'voice_generate',
+      'voice_list',
+      'voice_preview',
     ]);
     const call = (name: string, args: Record<string, unknown> = {}) =>
       client.callTool({ name, arguments: args });
@@ -163,6 +169,63 @@ for (const [era, negotiation] of [
     await client.close();
   });
 }
+
+test('Claude spends on speech only after the person allows it and confirms the price', async (context) => {
+  const providers = fakeProviders();
+  context.after(() => providers.restore());
+  const t = await setup({ GOOGLE_TTS_API_KEY: 'key' });
+  await syncVoices({ DB: t.d1, GOOGLE_TTS_API_KEY: 'key' } as any, 'google');
+  await syncVoices({ DB: t.d1 } as any, 'piper');
+  t.sqlite.exec("UPDATE voice_models SET enabled = 1 WHERE id = 'piper:vi_VN-vais1000-medium'");
+  await grantPurchased(t.d1, t.userId, 100, 'test');
+  const { client } = await connect(t);
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args });
+    return result.isError ? { error: textOf(result) } : JSON.parse(textOf(result));
+  };
+
+  const found = await call('voice_list', { language: 'vi-VN' });
+  assert.equal(found.voices.length, 4);
+  assert.deepEqual(found.providersNotConfigured, ['FPT.AI']);
+
+  const speech = { voice_id: 'google:Standard:vi-VN-Standard-A', text: 'Xin chào các bạn nhé.' };
+  const confirmed = { ...speech, confirm_credits: 1, request_id: 'mcp-request-1' };
+  const off = await call('voice_generate', confirmed);
+  assert.deepEqual([off.generated, off.charged], [false, 0]);
+  assert.match(off.reason, /Spending from Claude is off/);
+  assert.equal(providers.spoken.length, 0);
+
+  const allowed = await t.web('PATCH', '/api/account/claude-spending', t.cookie, { allowed: true });
+  assert.equal(allowed.status, 200);
+  const price = await call('voice_generate', speech);
+  assert.deepEqual([price.generated, price.credits, price.purchasedCredits], [false, 1, 100]);
+  assert.equal(providers.spoken.length, 0);
+
+  assert.match(
+    (await call('voice_generate', { ...confirmed, confirm_credits: 0 })).error,
+    /costs 1 Credits/,
+  );
+  const made = await call('voice_generate', confirmed);
+  assert.deepEqual([made.generated, made.charged, made.keptForMinutes], [true, 1, 60]);
+  assert.match(made.listenAt, new RegExp(`^${ORIGIN}/voice\\?clip=`));
+  assert.equal((await call('voice_generate', confirmed)).charged, 0);
+  assert.equal(providers.spoken.length, 1);
+  const spent = t.sqlite.prepare('SELECT source, credits FROM usage_logs').all();
+  assert.deepEqual(spent.map((row) => ({ ...row })), [{ source: 'mcp', credits: 1 }]);
+
+  const device = await call('voice_generate', {
+    voice_id: 'piper:vi_VN-vais1000-medium:0',
+    text: 'Bí mật & riêng tư',
+  });
+  assert.equal(device.generated, false);
+  const link = new URL(device.openToGenerate);
+  // The text stays in the part of the address that is never sent to a server.
+  assert.equal(decodeURIComponent(link.hash), '#text=Bí mật & riêng tư');
+  assert.ok(!link.search.includes('text'));
+  const heard = await call('voice_preview', { voice_id: 'piper:vi_VN-vais1000-medium:0' });
+  assert.match(heard.listenAt, /samples\/speaker_0\.mp3$/);
+  await client.close();
+});
 
 test('the endpoint rejects strangers and tells Claude where to sign in', async () => {
   const t = await setup();

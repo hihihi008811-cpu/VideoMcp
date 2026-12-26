@@ -7,7 +7,19 @@ AUTH_PEPPER=replace-with-at-least-32-random-characters
 # Optional. When set, creating an account requires this code.
 INVITE_CODE=
 
-# SePay top-ups. In production add all four as Secrets. See docs/DEPLOY.md.
+# Bank account shown in the top-up QR code. In production add all three as Secrets.
+# If they are empty, SEPAY_ACCOUNT, SEPAY_BANK and SEPAY_ACCOUNT_NAME are used instead.
+PAY_ACCOUNT=
+PAY_BANK=
+PAY_ACCOUNT_NAME=
+
+# Voice providers. Optional: a provider without its key is shown as not set up.
+GOOGLE_TTS_API_KEY=
+FPT_TTS_API_KEY=
+
+# Automatic crediting by SePay. OFF unless SEPAY_AUTO_CREDIT is exactly "on".
+# An admin approves every top-up by hand while it is off. See docs/DEPLOY.md.
+SEPAY_AUTO_CREDIT=
 SEPAY_WEBHOOK_SECRET=
 SEPAY_ACCOUNT=
 SEPAY_BANK=

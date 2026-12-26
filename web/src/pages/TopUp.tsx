@@ -31,12 +31,12 @@ export function TopUp() {
     });
   }, [run, load]);
 
-  const waiting = order?.status === 'pending' ? order.id : null;
+  const waiting = order?.status === 'pending' || order?.status === 'review' ? order.id : null;
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') load(waiting).catch(() => {});
-    }, 5000);
+    }, 15000);
     return () => clearInterval(timer);
   }, [waiting, load]);
 
@@ -61,7 +61,8 @@ export function TopUp() {
       {info && !order && (
         <>
           <p className="muted">
-            Pay by bank transfer with a VietQR code. Purchased Credits do not expire at midnight.
+            Pay by bank transfer with a VietQR code. A person checks each payment, so Credits are
+            not instant. Purchased Credits do not expire at midnight.
           </p>
           {!info.configured && <p>Top-up is not set up on this site yet.</p>}
           <ul className="rows">
@@ -89,20 +90,44 @@ export function TopUp() {
         </>
       )}
       {order && (
-        <OrderPanel order={order} onBack={back} onCheck={() => void run(() => load(order.id))} />
+        <OrderPanel
+          order={order}
+          busy={action.busy}
+          onBack={back}
+          onCheck={() => void run(() => load(order.id))}
+          onClaim={() =>
+            void run(async () => {
+              const path = `/payments/orders/${encodeURIComponent(order.id)}/claim`;
+              setOrder((await api<{ order: Order }>(path, 'POST')).order);
+            })
+          }
+        />
       )}
     </div>
   );
 }
 
-function OrderPanel(props: { order: Order; onBack: () => void; onCheck: () => void }) {
-  const { order, onBack, onCheck } = props;
+const NOTICE = {
+  pending: 'Transfer the money, then tap "I have transferred".',
+  expired:
+    'This order is over 30 minutes old. If you already paid, tap "I have transferred".',
+  review: 'Waiting for the site owner to check the money. Do not transfer again.',
+};
+
+function OrderPanel(props: {
+  order: Order;
+  busy: boolean;
+  onBack: () => void;
+  onCheck: () => void;
+  onClaim: () => void;
+}) {
+  const { order, onBack, onCheck, onClaim } = props;
   const transfer = order.transfer;
 
   if (order.status === 'paid') {
     return (
       <div className="panel" role="status">
-        <h2>Payment received</h2>
+        <h2>Payment approved</h2>
         <p>{count(order.credits)} Credits were added to your account.</p>
         <p className="actions">
           <Link to="/wallet" className="button">
@@ -116,17 +141,29 @@ function OrderPanel(props: { order: Order; onBack: () => void; onCheck: () => vo
     );
   }
 
+  if (order.status === 'rejected') {
+    return (
+      <div className="panel" role="status">
+        <h2>Payment not accepted</h2>
+        <p>Order {order.code}: {order.rejectReason}</p>
+        <p>If you did pay, send your bank receipt and this code to the site owner.</p>
+        <button type="button" onClick={onBack}>
+          Top up again
+        </button>
+      </div>
+    );
+  }
+
   return (
     <>
       <h2>
         Transfer {count(order.amountVnd)} VND for {count(order.credits)} Credits
       </h2>
+      <p className="muted">Order {order.code}</p>
       <p role="status" className="notice">
-        {order.status === 'pending'
-          ? 'Waiting for your transfer…'
-          : 'This order is over 30 minutes old. If you already paid, it will still be credited.'}
+        {NOTICE[order.status]}
       </p>
-      {transfer ? (
+      {order.status === 'review' ? null : transfer ? (
         <>
           <img className="qr" src={transfer.qrUrl} alt="VietQR code for this payment" />
           <p>
@@ -150,6 +187,11 @@ function OrderPanel(props: { order: Order; onBack: () => void; onCheck: () => vo
         <p>Payment details are unavailable because top-up is not set up.</p>
       )}
       <p className="actions">
+        {order.status !== 'review' && transfer && (
+          <button type="button" className="button" disabled={props.busy} onClick={onClaim}>
+            I have transferred
+          </button>
+        )}
         <button type="button" onClick={onCheck}>
           Check now
         </button>

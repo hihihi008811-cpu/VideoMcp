@@ -55,10 +55,15 @@ export function Consent({ user }: { user: User }) {
         <li>See your Credit balance and prices</li>
         <li>See your projects and create new ones</li>
         <li>Record that you want a video rendered (free)</li>
+        <li>Search the voice library and check voice prices</li>
+        <li>
+          Make speech with your Credits, but only if you turn on “Claude may spend Credits” in
+          Settings. It is off unless you turned it on.
+        </li>
       </ul>
       <p className="muted">
-        It cannot buy or spend Credits, delete anything or change your password. You can disconnect
-        it at any time.
+        It cannot buy Credits, delete anything or change your password. You can disconnect it at any
+        time.
       </p>
       <ErrorText>{action.error}</ErrorText>
       <p className="actions">

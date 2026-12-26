@@ -6,6 +6,29 @@ export function navigate(to: string): void {
   scrollTo(0, 0);
 }
 
+const RETURN = 'after-login';
+
+/** Keeps a link from Claude across the sign-in screen. */
+export function rememberPage(): void {
+  try {
+    sessionStorage.setItem(RETURN, location.pathname + location.search + location.hash);
+  } catch {
+    // Without storage the person lands on the dashboard.
+  }
+}
+
+export function takeRememberedPage(): string {
+  try {
+    const page = sessionStorage.getItem(RETURN);
+    sessionStorage.removeItem(RETURN);
+    // A path on this site only: "//host" would leave it.
+    if (page && /^\/(?![/\\])/.test(page)) return page;
+  } catch {
+    // Same as above.
+  }
+  return '/dashboard';
+}
+
 export function usePath(): string {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {

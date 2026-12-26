@@ -2,7 +2,15 @@ import { Hono } from 'hono';
 import type { CreditPackage } from '../../../shared/payments';
 import type { AppContext } from '../env';
 import { ApiError, now, readJson } from '../lib/http';
-import { applyTransfer, createOrder, getOrder, listOrders, paymentConfig } from '../lib/payments';
+import {
+  applyTransfer,
+  claimOrder,
+  createOrder,
+  getOrder,
+  listOrders,
+  paymentConfig,
+  webhookConfig,
+} from '../lib/payments';
 import { rateLimit } from '../lib/rateLimit';
 import { parseTransaction, verifySignature } from '../lib/sepay';
 import { requireUser } from '../lib/session';
@@ -33,12 +41,16 @@ paymentRoutes.get('/orders/:id', async (c) =>
   c.json({ order: await getOrder(c.env, c.get('user').id, c.req.param('id')) }),
 );
 
+paymentRoutes.post('/orders/:id/claim', async (c) =>
+  c.json({ order: await claimOrder(c.env, c.get('user').id, c.req.param('id')) }),
+);
+
 // Called by SePay, not by browsers. There is no session: the signature is the proof.
 export const webhookRoutes = new Hono<AppContext>();
 
 webhookRoutes.post('/sepay', async (c) => {
-  const config = paymentConfig(c.env);
-  if (!config) throw new ApiError(503, 'not_configured', 'SePay is not configured.');
+  const config = webhookConfig(c.env);
+  if (!config) throw new ApiError(503, 'not_configured', 'Automatic payments are switched off.');
   const raw = await c.req.text();
   const signed = await verifySignature(
     config.secret,

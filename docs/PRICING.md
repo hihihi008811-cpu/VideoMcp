@@ -25,7 +25,8 @@ core-seconds per output minute, 1080p took 165 to 197.
 | 720p render | minute | ~100 core-s plus storage (measured) | 65 | 30 | yes |
 | 1080p render | minute | ~200 core-s plus storage (measured) | 128 | 60 | yes |
 | Transcription | minute | Workers AI Whisper, USD 0.0005/min | 14 | 6 | yes |
-| Voice, open-source | 1,000 characters | ~60 core-s (estimate) | 35 | 15 | yes |
+| Voice, open-source, on the server | 1,000 characters | ~60 core-s (estimate; not built) | 35 | 15 | yes |
+| Voice, Piper on the user's device | 1,000 characters | no server cost | 0 | 0 | free |
 | Voice, commercial | 1,000 characters | up to USD 4 per million | 105 | 45 | **no** |
 | Voice, commercial HD | 1,000 characters | up to USD 30 per million | 788 | 330 | **no** |
 | Scenes and keyframes | minute of source | ~8 core-s (estimate) | 5 | 2 | yes |
@@ -33,8 +34,11 @@ core-seconds per output minute, 1080p took 165 to 197.
 | Fast cut | job | storage and handling (estimate) | 25 | 10 | yes |
 | Fast merge | job | storage and handling (estimate) | 35 | 15 | yes |
 
-Commercial voice costs are Google Cloud list prices. A voice costing between USD 4 and 30
-per million characters belongs in the HD price. No voice engine is integrated yet.
+Commercial voice costs are Google Cloud list prices as read in December 2026: Standard and
+WaveNet USD 4 per million characters, Neural2 and Polyglot 16, Chirp3-HD 30. Studio (160) is
+not offered. A voice costing between USD 4 and 30 belongs in the HD price. FPT.AI voices are
+charged at the HD price; check what FPT bills you. Piper costs 0 Credits because the server
+cannot charge for work done on the user's own phone.
 
 ## What 100 Daily Credits buy
 
@@ -56,7 +60,8 @@ subtitles 1, 720p render 30 = **70 Credits**. At 1080p it is 100. A buyer pays a
 | Render server (only once the VPS policy is met, see the manifest) | ~1.2 million VND |
 | Cloudflare free plan (website and Claude connection) | 0 |
 | Cloudflare Workers Paid, only if you choose to leave the free plan | USD 5 |
-| SePay | free to 50 transactions, then from 120,000 VND |
+| Bank QR, approved by hand | 0 |
+| SePay, only if automatic crediting is switched on | free to 50 transactions, then from 120,000 VND |
 
 You need roughly **1.5 million VND of top-ups a month** (for example 50 of the 30,000 VND
 package) before this makes money, whatever the per-Credit prices are. A cheaper server
@@ -70,7 +75,8 @@ Tax is not included in any figure here.
 
 ## Abuse limits
 
-In place: commercial voices need Purchased Credits; a shared daily ceiling on free use;
+In place: commercial voices need Purchased Credits; 2,000 characters and 10 generations a
+minute per user; samples made once per voice and rate limited; a shared daily ceiling on free use;
 Daily Credits for only 3 new accounts per network per 30 days (others after a top-up);
 optional invite code; sign-up, sign-in and order rate limits.
 

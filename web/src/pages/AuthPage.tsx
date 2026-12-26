@@ -5,7 +5,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from '../../../shared/validation';
 import { api } from '../api';
 import { ErrorText, Field } from '../components';
 import { useAction, useStatus } from '../hooks';
-import { Link, navigate } from '../router';
+import { Link, navigate, takeRememberedPage } from '../router';
 
 export function AuthPage(props: {
   mode: 'login' | 'register';
@@ -30,7 +30,7 @@ export function AuthPage(props: {
         : { email, clientKey };
       const { user } = await api<{ user: User }>(`/auth/${props.mode}`, 'POST', body);
       props.onUser(user);
-      if (!props.stay) navigate('/dashboard');
+      if (!props.stay) navigate(takeRememberedPage());
     });
   }
 

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { User } from '../../shared/api';
 import { api, errorText, RequestError } from './api';
 import { ErrorText, Layout } from './components';
+import { AdminPayments } from './pages/AdminPayments';
+import { AdminVoices } from './pages/AdminVoices';
 import { AdminVps } from './pages/AdminVps';
 import { AuthPage } from './pages/AuthPage';
 import { Connect } from './pages/Connect';
@@ -14,8 +16,9 @@ import { Projects } from './pages/Projects';
 import { Settings } from './pages/Settings';
 import { TopUp } from './pages/TopUp';
 import { Usage } from './pages/Usage';
+import { VoiceStudio } from './pages/Voice';
 import { WalletPage } from './pages/WalletPage';
-import { Link, navigate, usePath } from './router';
+import { Link, navigate, rememberPage, takeRememberedPage, usePath } from './router';
 
 const PRIVATE = [
   '/dashboard',
@@ -26,7 +29,10 @@ const PRIVATE = [
   '/payments',
   '/settings',
   '/connect',
+  '/voice',
   '/admin/vps',
+  '/admin/payments',
+  '/admin/voices',
 ];
 
 export function App() {
@@ -47,8 +53,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (user === null && PRIVATE.includes(path)) navigate('/login');
-    if (user && (path === '/login' || path === '/register')) navigate('/dashboard');
+    if (user === null && PRIVATE.includes(path)) {
+      rememberPage();
+      navigate('/login');
+    }
+    if (user && (path === '/login' || path === '/register')) navigate(takeRememberedPage());
   }, [user, path]);
 
   if (user === undefined) {
@@ -78,7 +87,7 @@ export function App() {
     if (path === '/login' || path === '/register') {
       return <AuthPage key={path} mode={path === '/login' ? 'login' : 'register'} onUser={setUser} />;
     }
-    if (PRIVATE.includes(path) && (path !== '/admin/vps' || user?.role === 'admin')) {
+    if (PRIVATE.includes(path) && (!path.startsWith('/admin/') || user?.role === 'admin')) {
       if (!user) return null;
       if (path === '/dashboard') return <Dashboard user={user} />;
       if (path === '/projects') return <Projects />;
@@ -87,7 +96,10 @@ export function App() {
       if (path === '/topup') return <TopUp />;
       if (path === '/payments') return <Payments />;
       if (path === '/connect') return <Connect />;
+      if (path === '/voice') return <VoiceStudio user={user} />;
       if (path === '/admin/vps') return <AdminVps />;
+      if (path === '/admin/payments') return <AdminPayments />;
+      if (path === '/admin/voices') return <AdminVoices />;
       return <Settings user={user} onUser={setUser} />;
     }
     return (

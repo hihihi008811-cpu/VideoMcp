@@ -14,6 +14,7 @@ import { mcpRoutes } from './routes/mcp';
 import { connectionRoutes, consentRoutes, oauthRoutes, wellKnownRoutes } from './routes/oauth';
 import { paymentRoutes, webhookRoutes } from './routes/payments';
 import { projectRoutes } from './routes/projects';
+import { voiceRoutes } from './routes/voices';
 
 export const app = new Hono<AppContext>();
 
@@ -75,6 +76,7 @@ app.route('/api/oauth', consentRoutes);
 app.route('/api/connections', connectionRoutes);
 app.route('/api/render-requests', demandRoutes);
 app.route('/api/admin', adminRoutes);
+app.route('/api/voices', voiceRoutes);
 // Used by Claude, not by this site's pages.
 app.route('/.well-known', wellKnownRoutes);
 app.route('/oauth', oauthRoutes);

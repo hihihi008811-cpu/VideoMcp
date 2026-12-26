@@ -1,11 +1,11 @@
 # Project manifest
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## Current phase
 
-Phase 4 (Claude connection) and the VPS acquisition policy: code complete, **not deployed,
-and not tried with the real Claude app or real SePay**.
+Phase 5 (voice generator) and manual QR payments: code complete, **not deployed, and not tried
+with a real voice provider, a real Piper model, the real Claude app or real money**.
 
 ## VPS acquisition policy
 
@@ -23,7 +23,8 @@ Set by the owner on 2026-12-24. It overrides any earlier "rent at 40 customers" 
 6. Until a server is manually approved **and** provisioned, heavy FFmpeg rendering stays
    **disabled**.
 7. Keep the MCP infrastructure at **0 VND** on Cloudflare's free services where possible.
-8. Payments stay **SePay only**.
+8. Payments stay **bank QR**, approved by an admin (owner's change of 2026-12-25). SePay's
+   webhook may be added later. **Never PayOS.**
 
 ### How the app applies it
 
@@ -54,27 +55,29 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
 
 ## Verified
 
-- 61 automated tests pass on the real SQL and migrations (Node's SQLite).
-- The official MCP client signs in (discovery, registration, PKCE) and calls tools against
-  the app, on both the 2025 and 2026-07-28 protocol versions.
-- A scripted phone-browser run passed: approval screen, connection page, render request,
-  admin-only dashboard, manual approval and withdrawal.
-- The built server is 169 KiB compressed, well under the free plan's limit. A request took
-  about 2 ms of CPU in Node (the free plan allows 10).
+- 92 automated tests pass on the real SQL and migrations (Node's SQLite), including upgrading
+  a database with existing orders.
+- A scripted phone-sized browser run passed against the real app code: library set-up, top-up,
+  admin approval, paid speech, speech on the device, spending switch and Claude approval screen.
+  Providers, CDNs and the ONNX runtime were stand-ins; the phonemizer was a local build.
+- A separate agent reviewed the payment, Credit and Claude spending code. Its findings were
+  fixed, except the two listed under known issues (mistyped bank code; late payment).
 - The type check passed with stand-in types for Cloudflare and React.
 
 ## Not verified
 
 - No run on real Cloudflare Workers or D1; `wrangler` was never run. CPU time was not
-  measured there.
-- **Not connected from the real Claude app.** Behaviour follows Claude's connector
-  documentation.
-- No real SePay delivery or bank transfer.
+  measured there. Syncing about 1,500 voices took about 6 ms warm and 32 ms cold in Node; the
+  free plan allows 10 ms.
+- No request to Google Cloud or FPT.AI. Their adapters follow the documentation.
+- **No real Piper model has been run.** Sound quality, Vietnamese pronunciation, memory use
+  and speed on a phone are unknown.
+- The sizes of the real voice lists were not counted.
+- **Not connected from the real Claude app.** No real bank transfer.
 - The type check with real types runs in the GitHub workflow.
-- No lock file. Tests used Hono 4.13.18, React 19.2.8, `@modelcontextprotocol/server`
-  2.3.1, zod 4.6.7, esbuild 0.28.2, TypeScript 6.0.3 and tsx 4.23.12.
-- **No independent review of the sign-in, Credit or payment code.** Do it before taking
-  real money from the public.
+- Tests used Hono 4.13.18, React 19.2.8, `@modelcontextprotocol/server` 2.3.1, zod 4.6.7,
+  esbuild 0.28.2, TypeScript 6.0.3 and tsx 4.23.12.
+- The sign-in code has had **no independent review**.
 
 ## Completed
 
@@ -87,37 +90,51 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
   tools `service_status`, `get_credit_balance`, `estimate_cost`, `project_list`,
   `project_create`, `render_request`.
 - VPS policy: render gate, demand records, `worker/src/lib/vps.ts`, `/admin/vps`.
+- Phase 5: `migrations/0009`, `worker/src/lib/voice/`, `/voice`, `/admin/voices`, the device
+  engine in `web/public/engine/`, tools `voice_list`, `voice_preview`, `voice_generate`.
+- Manual payments: `migrations/0008`, approval in `worker/src/lib/payments.ts`,
+  `/admin/payments`.
 
 ## Pending
 
 | Phase | Work |
 | --- | --- |
-| 5 | Voice provider research and licensing, adapters, library and generator pages |
 | 6 | R2 uploads, signed links, inspection, transcription, analyzer page |
 | 7 | Render worker, queues, timeline editor, jobs page. **Server only under the policy above** |
 | 8 | Director workflow and confirmation step |
 | 9 | Security review, general admin tools, end-to-end tests, final docs |
 
-Phases 5 and 6 may need paid AI services or a payment method on Cloudflare. Check that
-against rule 7 before starting them.
+Phase 6 may need paid services or a payment method on Cloudflare. Check that against rule 7
+before starting it. **Retention periods and storage plans are not decided: ask the owner.**
 
 ## Dependencies
 
 Runtime: `hono`, `react`, `react-dom`, `@modelcontextprotocol/server`, `zod`.
 Development: `typescript`, `esbuild`, `tsx`, `wrangler`, `@cloudflare/workers-types`,
-`@modelcontextprotocol/client`, `@types/*`. Services: GitHub, Cloudflare Workers and D1,
-SePay with a bank account.
+`@modelcontextprotocol/client`, `@types/*`. Loaded by the browser for Piper only:
+onnxruntime-web 1.18.0 (cdnjs), `@diffusionstudio/piper-wasm` 1.0.0 (jsDelivr), models from
+Hugging Face. Services: GitHub, Cloudflare Workers and D1, a bank account; optionally Google
+Cloud Text-to-Speech and FPT.AI.
 
 ## Known issues and open decisions
 
-- Nothing spends Credits yet. Prices for voices, analysis and cuts are estimates.
+- Prices for analysis and cuts are estimates. Voice prices rest on Google's list prices.
+- **To confirm with the owner:** Piper speech is free (0 Credits); paid audio is kept one hour;
+  Claude may spend only after a switch in Settings.
+- Licences: many Piper models build on the research-only Lessac recordings; FPT.AI's terms for
+  reselling audio were not found; espeak-ng is GPL-3.0.
+- The "about 2,000 voices" target needs Piper switched on (about 1,500 speakers, many of them
+  similar English voices) and/or a Google key. The library ships empty.
+- A mistyped bank code is not recognised as a repeat: the admin's check is the real guard.
+- An order older than 30 minutes can still be paid and approved, on purpose.
+- The admin gets no notification of new payments.
 - Render demand is what people say they want, not what they would pay for. Only paying
   customers' minutes count, one entry per person, day and resolution (60 minutes at most).
 - Expenses and reserve are typed in by the admin; the app cannot check them with a bank.
 - "Recurring" means returning buyers: there are no subscriptions.
 - Deleting an account removes its render requests, so demand history can shrink.
 - Anyone can register an OAuth client, but only with Claude's callback or a local address.
-- If SePay gives up retrying a failed delivery, that payment is not credited automatically.
+- With automatic crediting on, a delivery SePay gives up on is not credited automatically.
 - Wrong, duplicate and excess transfers need a manual refund. Do not edit balances by hand.
 - Selling prepaid Credits may carry tax, invoicing and refund duties. Not researched.
 - Network-based eligibility can affect real users who share a mobile network address.

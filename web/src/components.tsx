@@ -80,9 +80,9 @@ export function Layout({ user, children }: { user: User | null; children: ReactN
         <nav className="tabs" aria-label="Main">
           <Link to="/dashboard">Dashboard</Link>
           <Link to="/projects">Projects</Link>
+          <Link to="/voice">Voice</Link>
           <Link to="/wallet">Credits</Link>
           <Link to="/settings">Settings</Link>
-          <Link to="/docs">Docs</Link>
         </nav>
       )}
     </>

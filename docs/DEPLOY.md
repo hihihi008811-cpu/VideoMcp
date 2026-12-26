@@ -9,7 +9,7 @@ can change slightly over time.
 1. Create a new repository named `videomcp` and tick **Add a README**.
 2. **Add file → Create new file**. As the name, type `.github/workflows/unpack.yml`
    (the slashes create folders). Paste the contents of `unpack.yml` and commit.
-3. **Add file → Upload files**, choose `videomcp-phase4.zip`, commit.
+3. **Add file → Upload files**, choose `videomcp-phase5.zip`, commit.
 4. Open the **Actions** tab and wait for **Unpack and check** to finish. A green tick
    means the type check, tests and build passed. If it is red, open the failed step,
    copy the error and send it to Claude.
@@ -47,37 +47,46 @@ Open `https://videomcp.<your-subdomain>.workers.dev/api/health`. You want:
 
 Then open the site and create your account.
 
-## 6. Take payments with SePay
+## 6. Take payments by bank QR
 
 Skip this and the site works without top-ups.
 
-1. Sign up at [sepay.vn](https://sepay.vn) and connect a bank account, ideally one used
-   only for this. The free plan covers 50 transactions a month and these banks:
-   Vietcombank, VPBank, ACB, Sacombank, VietinBank, MBBank, BIDV, MSB, TPBank,
-   KienLongBank, ShinhanBank, OCB.
-2. For OCB, KienLongBank, MSB, or a personal BIDV account, create a **virtual account** in
-   SePay and use that number below.
-3. In SePay, add a webhook:
-   - URL: `https://videomcp.<your-subdomain>.workers.dev/api/webhooks/sepay`
-   - Incoming money only, content type **JSON**
-   - Authentication: **HMAC-SHA256**. Copy its secret key.
-   - Turn on automatic retry if the form offers it.
-4. In Cloudflare, add these four as type **Secret** (a plain text variable is erased on the
-   next deploy):
+1. In Cloudflare, add these three as type **Secret** (a plain text variable is erased on the
+   next deploy). If you already added `SEPAY_ACCOUNT`, `SEPAY_BANK` and `SEPAY_ACCOUNT_NAME`,
+   they are used and you can skip this step.
 
 | Name | Value |
 | --- | --- |
-| `SEPAY_WEBHOOK_SECRET` | The secret key from step 3 |
-| `SEPAY_ACCOUNT` | Account or virtual account number |
-| `SEPAY_BANK` | Short bank name used by vietqr.app, for example `Vietcombank` |
-| `SEPAY_ACCOUNT_NAME` | Account holder, without accents |
+| `PAY_ACCOUNT` | Your bank account number |
+| `PAY_BANK` | Short bank name used by vietqr.app, for example `Vietcombank` |
+| `PAY_ACCOUNT_NAME` | Account holder, without accents |
 
-5. **Test with real money.** Buy the 10,000 VND package and transfer it. The page should
-   say "Payment received". If not, open the webhook log in SePay: 401 means the secret
-   does not match; 503 means a secret is missing.
+2. A buyer picks a package, scans the QR code and taps **I have transferred**. Nothing is
+   added yet.
+3. **You** open your banking app, find the money, then on the site: **Dashboard → Check
+   payments**. Type the amount that arrived and the bank transaction code, tick the box and
+   **Approve**. If the money never came, **Reject** with a reason the buyer can read.
 
-Transfers that could not be credited (wrong amount, missing note, paid twice) are listed by
-this query in the D1 console. Refund them from your bank.
+Rules the site keeps:
+
+- Purchased Credits are added only by your approval.
+- One order is paid once, and one bank transaction code can pay for only one order.
+  **Copy the code exactly** from your bank: a mistyped code cannot be recognised as a repeat.
+- Every decision is kept in a history that cannot be edited.
+- A rejected order can still be approved if the money turns up.
+- An approval cannot be undone on the site.
+
+Test it first with the 10,000 VND package and real money.
+
+The site does not notify you about new payments. Look at **Check payments** regularly.
+
+### Later: automatic SePay crediting (off now)
+
+The webhook is built and stays off until you set the secret `SEPAY_AUTO_CREDIT` to `on`.
+To use it then: sign up at [sepay.vn](https://sepay.vn), add a webhook to
+`https://videomcp.<your-subdomain>.workers.dev/api/webhooks/sepay` (incoming money only, JSON,
+**HMAC-SHA256**), and add the secrets `SEPAY_WEBHOOK_SECRET` and `SEPAY_ACCOUNT`. Check SePay's
+current free limits and supported banks first. Transfers it could not credit are listed by:
 
 ```sql
 SELECT * FROM bank_transactions WHERE outcome <> 'credited' ORDER BY received_at DESC;
@@ -104,10 +113,43 @@ Register on your site, then run this in the Cloudflare D1 console with your emai
 UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
-Reload the site. The Dashboard now has **VPS readiness**. Admin accounts are not counted as
+Reload the site. The Dashboard now has **Check payments**, **Voice setup** and
+**VPS readiness**. Admin accounts are not counted as
 customers, so do not use this account to measure real sales.
 
-## 9. Server (VPS) policy
+## 9. Fill the voice library
+
+The library is **empty** until you fill it. Do step 8 first. Then open **Dashboard → Voice
+setup**.
+
+**Piper (free, made on the buyer's phone).**
+
+1. Tap **Sync** beside Piper.
+2. Voices stay hidden until you switch a model on. Read its licence note first. Many Piper
+   models were trained starting from the Lessac voice, whose recordings are licensed for
+   research only. Whether that matters for your use is your decision; ask a lawyer if unsure.
+3. The first use of a model downloads it to the phone (tens of MB).
+4. Piper speech costs 0 Credits, because it runs on the user's own device.
+
+**Google Cloud (paid).**
+
+1. In Google Cloud, turn on **Cloud Text-to-Speech**, enable billing and create an API key
+   restricted to that API. Set a budget alert.
+2. Add the key to the Worker as the Secret `GOOGLE_TTS_API_KEY`.
+3. Tap **Sync** beside Google Cloud.
+
+**FPT.AI (Vietnamese, paid).**
+
+1. Get a text-to-speech key at [fpt.ai](https://fpt.ai) and add it as `FPT_TTS_API_KEY`.
+2. Tap **Sync**, then check FPT's terms allow you to sell the audio before switching it on.
+
+If a Sync fails with error 1102 (the free plan's CPU limit), tap it once more. If it keeps
+failing, tell Claude.
+
+Every paid voice sample and every paid generation costs you money at the provider. Samples are
+made once per voice and then reused.
+
+## 10. Server (VPS) policy
 
 **Do not rent or buy a server yet.** This version cannot use one: rendering is switched off
 and the render worker arrives in phase 7.
@@ -134,7 +176,8 @@ The website and Claude connection use Cloudflare Workers, D1 and static files, w
 free plans (Workers Free: 100,000 requests a day, 10 ms of CPU per request). Do not upgrade
 to a paid plan unless you decide to. When a free limit is reached, requests fail until it
 resets. File storage (R2, phase 6) may ask for a payment method; check before then.
-SePay's free plan covers 50 transactions a month.
+Google Cloud and FPT.AI bill you for speech above their free allowances, so voices are not
+free to run unless you offer only Piper.
 
 ## Updating in later phases
 

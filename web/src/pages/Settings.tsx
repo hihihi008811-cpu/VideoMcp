@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { User } from '../../../shared/api';
 import { deriveClientKey } from '../../../shared/kdf';
 import { PASSWORD_MAX, PASSWORD_MIN } from '../../../shared/validation';
 import { api } from '../api';
 import { ErrorText, Field } from '../components';
 import { useAction } from '../hooks';
-import { navigate } from '../router';
+import { Link, navigate } from '../router';
 
 export function Settings(props: { user: User; onUser: (user: User | null) => void }) {
   const { user, onUser } = props;
@@ -102,6 +102,13 @@ export function Settings(props: { user: User; onUser: (user: User | null) => voi
         </button>
       </form>
 
+      <ClaudeSpending />
+
+      <h2>Help</h2>
+      <p>
+        <Link to="/docs">Documentation</Link>
+      </p>
+
       <h2>Sign out</h2>
       <ErrorText>{session.error}</ErrorText>
       <p className="actions">
@@ -146,5 +153,43 @@ export function Settings(props: { user: User; onUser: (user: User | null) => voi
         </button>
       </form>
     </div>
+  );
+}
+
+function ClaudeSpending() {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const { error, busy, run } = useAction();
+
+  useEffect(() => {
+    void run(async () => {
+      setAllowed((await api<{ allowed: boolean }>('/account/claude-spending')).allowed);
+    });
+  }, [run]);
+
+  function change(next: boolean) {
+    void run(async () => {
+      await api('/account/claude-spending', 'PATCH', { allowed: next });
+      setAllowed(next);
+    });
+  }
+
+  return (
+    <>
+      <h2>Claude</h2>
+      <ErrorText>{error}</ErrorText>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={allowed === true}
+          disabled={allowed === null || busy}
+          onChange={(event) => change(event.target.checked)}
+        />
+        <span>Claude may spend Credits to make voices</span>
+      </label>
+      <p className="muted small">
+        Off: Claude gives you a link and you press Generate yourself. On: Claude can generate after
+        telling you the price. Your daily spending limit still applies.
+      </p>
+    </>
   );
 }

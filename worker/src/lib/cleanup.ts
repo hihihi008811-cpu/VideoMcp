@@ -1,6 +1,8 @@
 import { now } from './http';
+import { tidyVoices } from './voice/speech';
 
 export async function cleanup(db: D1Database): Promise<void> {
+  await tidyVoices(db);
   await db.batch([
     db
       .prepare('UPDATE users SET signup_ip_hash = NULL WHERE signup_ip_hash IS NOT NULL AND created_at < ?')
