@@ -1,5 +1,6 @@
 // Making audio with server voices: estimate, confirm, reserve, then capture or refund.
 import { priceFor } from '../../../../shared/credits';
+import { billedText, stripTags } from '../../../../shared/emotions';
 import { cleanText, countCharacters, type Clip, type ClipInfo } from '../../../../shared/voices';
 import type { Env } from '../../env';
 import { capture, release, reserve } from '../credits';
@@ -17,6 +18,7 @@ const STALE_SECONDS = 15 * 60;
 const KEY = /^[A-Za-z0-9_-]{8,80}$/;
 
 const PREVIEW_TEXT: Record<string, string> = {
+  mul: 'Xin chào, đây là giọng đọc thử của tôi. Hello, this is my voice.',
   vi: 'Xin chào, đây là giọng đọc thử của tôi.',
   en: 'Hello, this is a short sample of my voice.',
   zh: '你好，这是我的声音示例。',
@@ -139,15 +141,18 @@ export async function quote(
   const { voice, external } = await findVoice(env, userId, input.voiceId);
   synthesizer(voice.provider);
   const text = typeof input.text === 'string' ? cleanText(input.text) : '';
-  const characters = countCharacters(text);
   const limit = await env.DB.prepare(
     `SELECT value FROM app_settings WHERE key = 'voice_max_characters'`,
   ).first<{ value: number }>();
-  const max = limit?.value ?? 2000;
-  if (characters < MIN_CHARACTERS || characters > max) {
+  const max = Math.min(limit?.value ?? 2000, voice.maxCharacters ?? Infinity);
+  // Tags alone are nothing to say.
+  if (countCharacters(stripTags(text)) < MIN_CHARACTERS || countCharacters(text) > max) {
     throw new ApiError(400, 'invalid_text', `Write ${MIN_CHARACTERS} to ${max} characters.`);
   }
-  if (new TextEncoder().encode(text).length > MAX_BYTES) {
+  // Emotion tags change what is sent, and the price follows what is sent.
+  const billed = billedText(voice.provider, text);
+  const characters = countCharacters(billed);
+  if (new TextEncoder().encode(billed).length > MAX_BYTES) {
     throw new ApiError(400, 'invalid_text', 'This text is too long for one request. Split it.');
   }
   const pick = (value: unknown, range: typeof voice.speed, name: string, fallback: number) => {

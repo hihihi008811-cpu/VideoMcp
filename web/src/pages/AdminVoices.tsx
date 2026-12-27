@@ -9,6 +9,7 @@ import { count } from '../wallet';
 const SECRETS: Record<string, string> = {
   google: 'GOOGLE_TTS_API_KEY',
   fpt: 'FPT_TTS_API_KEY',
+  gemini: 'GEMINI_API_KEY',
 };
 const USE = {
   allowed: 'Commercial use allowed',

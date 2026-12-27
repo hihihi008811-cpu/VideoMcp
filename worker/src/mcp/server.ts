@@ -2,6 +2,7 @@
 // analyses or renders media, and nothing can spend money or delete anything.
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { EMOTION_SUPPORT } from '../../../shared/emotions';
 import type { Voice } from '../../../shared/voices';
 import type { Env } from '../env';
 import { FEATURES } from '../../../shared/api';
@@ -31,7 +32,7 @@ export interface ToolContext {
 export function buildServer({ env, userId, origin }: ToolContext): McpServer {
   const db = env.DB;
   const server = new McpServer(
-    { name: 'videomcp', title: 'VideoMCP', version: '0.5.0' },
+    { name: 'videomcp', title: 'VideoMCP', version: '0.5.1' },
     { instructions: INSTRUCTIONS },
   );
 
@@ -197,6 +198,7 @@ export function buildServer({ env, userId, origin }: ToolContext): McpServer {
     gender: voice.gender,
     madeOn: voice.engine === 'device' ? "the person's device (free)" : 'server (paid)',
     creditsPer1000Characters: voice.creditsPer1000,
+    emotions: EMOTION_SUPPORT[voice.provider],
   });
 
   server.registerTool(
@@ -259,7 +261,11 @@ export function buildServer({ env, userId, origin }: ToolContext): McpServer {
         'Turn text into speech with one voice. Call first without confirm_credits to get the ' +
         'price. After the person agrees to that price, call again with confirm_credits and a ' +
         'request_id; reuse the same request_id only to retry that same request. Device voices ' +
-        'cannot be made here: the answer is a link for the person to open.',
+        'cannot be made here: the answer is a link for the person to open. The text may carry ' +
+        'emotion tags, each holding until the next: [happy] [excited] [sad] [angry] [calm] ' +
+        '[serious] [whisper] [neutral], plus [pause] [long pause] [laugh] [sigh]. Add them when ' +
+        'the person wants feeling. A voice whose emotions are "acted" performs them, ' +
+        '"imitated" only changes speed, volume and pauses, "none" drops them.',
       inputSchema: z.object({
         voice_id: z.string().max(200),
         text: z.string().min(1).max(5000),

@@ -34,6 +34,10 @@ core-seconds per output minute, 1080p took 165 to 197.
 | Fast cut | job | storage and handling (estimate) | 25 | 10 | yes |
 | Fast merge | job | storage and handling (estimate) | 35 | 15 | yes |
 
+Gemini voices use the HD price. Google lists Gemini 3.8 Flash-Lite TTS at USD 12 per million
+audio tokens from 2027 (25 tokens a second), with a free tier. At an assumed 12 characters of
+speech a second that is about USD 25 per million characters; this rate was not measured.
+
 Commercial voice costs are Google Cloud list prices as read in December 2026: Standard and
 WaveNet USD 4 per million characters, Neural2 and Polyglot 16, Chirp3-HD 30. Studio (160) is
 not offered. A voice costing between USD 4 and 30 belongs in the HD price. FPT.AI voices are

@@ -186,7 +186,8 @@ test('Claude spends on speech only after the person allows it and confirms the p
 
   const found = await call('voice_list', { language: 'vi-VN' });
   assert.equal(found.voices.length, 4);
-  assert.deepEqual(found.providersNotConfigured, ['FPT.AI']);
+  assert.deepEqual(found.providersNotConfigured, ['FPT.AI', 'Gemini']);
+  assert.equal(found.voices.find((voice: any) => voice.voice_id.startsWith('google:')).emotions, 'imitated');
 
   const speech = { voice_id: 'google:Standard:vi-VN-Standard-A', text: 'Xin chào các bạn nhé.' };
   const confirmed = { ...speech, confirm_credits: 1, request_id: 'mcp-request-1' };

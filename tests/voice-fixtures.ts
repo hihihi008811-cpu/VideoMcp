@@ -50,6 +50,10 @@ export interface FakeProviders {
   google: ReturnType<typeof googleVoices>;
   /** Set to make the next speech request fail. */
   failing: boolean;
+  /** Voice files asked from Hugging Face. */
+  files: { url: string; range: string | null }[];
+  /** Set to a status to refuse voice files. */
+  fileStatus: number;
   restore(): void;
 }
 
@@ -59,11 +63,34 @@ export function fakeProviders(): FakeProviders {
     spoken: [],
     google: googleVoices(),
     failing: false,
+    files: [],
+    fileStatus: 200,
     restore: () => void (globalThis.fetch = original),
   };
   globalThis.fetch = (async (input: any, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('voices.json')) return Response.json(PIPER_INDEX);
+    if (url.startsWith('https://huggingface.co/')) {
+      const range = new Headers(init?.headers).get('range');
+      state.files.push({ url, range });
+      if (state.fileStatus !== 200) return new Response('no', { status: state.fileStatus });
+      if (range) {
+        return new Response('da', { status: 206, headers: { 'content-range': 'bytes 0-1/4' } });
+      }
+      return new Response('data');
+    }
+    const gemini = 'https://generativelanguage.googleapis.com/v1beta';
+    if (url === `${gemini}/models/gemini-3.8-flash-lite-tts`) {
+      return Response.json({ name: 'models/gemini-3.8-flash-lite-tts' });
+    }
+    if (url === `${gemini}/interactions`) {
+      state.spoken.push(JSON.parse(String(init?.body)));
+      if (state.failing) {
+        return Response.json({ error: { message: 'quota exceeded' } }, { status: 429 });
+      }
+      const content = [{ type: 'audio', mime_type: 'audio/wav', data: 'UklGRg==' }];
+      return Response.json({ steps: [{ type: 'model_output', content }] });
+    }
     if (url === 'https://texttospeech.googleapis.com/v1/voices') {
       return Response.json({ voices: state.google });
     }

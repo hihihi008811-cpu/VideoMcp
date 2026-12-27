@@ -1,6 +1,6 @@
 // Voice types and rules shared by the website, the Worker and the Claude tools.
 
-export type ProviderId = 'piper' | 'google' | 'fpt';
+export type ProviderId = 'piper' | 'google' | 'fpt' | 'gemini';
 
 export interface Range {
   min: number;
@@ -32,6 +32,8 @@ export interface Voice {
   creditsPer1000: number;
   speed: Range | null;
   pitch: Range | null;
+  /** Lower than the site's limit for some voices. */
+  maxCharacters: number | null;
   /** A free recorded sample. Server voices without one use the preview endpoint. */
   sampleUrl: string | null;
   favorite: boolean;

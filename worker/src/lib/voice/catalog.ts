@@ -84,13 +84,21 @@ export async function syncVoices(env: Env, providerId: unknown, at = now()): Pro
     let words = names.get(code);
     if (words === undefined) {
       words = `${code} ${languageName(code, 'en')} ${languageName(code, 'vi')}`;
+      if (code === 'mul') words += ' vietnamese tiếng việt english tiếng anh';
       names.set(code, words);
     }
     return words;
   };
   const voices = catalog.voices.map((voice) => {
     const id = `${provider.id}:${voice.modelKey}:${voice.externalId}`;
-    const rank = voice.language.startsWith('vi') ? 0 : voice.language.startsWith('en') ? 1 : 2;
+    // Voices that speak many languages come right after the Vietnamese ones.
+    const rank = voice.language.startsWith('vi')
+      ? '0'
+      : voice.language === 'mul'
+        ? '0|~'
+        : voice.language.startsWith('en')
+          ? '1'
+          : '2';
     const accent = voice.accent ? ACCENT_WORDS[voice.accent] : '';
     return {
       id,
@@ -196,6 +204,7 @@ function toVoice(row: VoiceRow): Voice {
     creditsPer1000: row.creditsPer1000,
     speed: engine.speed ?? null,
     pitch: engine.pitch ?? null,
+    maxCharacters: engine.maxCharacters ?? null,
     sampleUrl: onDevice ? `${engine.sampleBase}${row.external}.mp3` : null,
     favorite: Boolean(row.favorite),
     license: { name: row.licenseName, url: row.licenseUrl, note: row.licenseNote },
@@ -244,7 +253,11 @@ export async function searchVoices(
     where.push(`${column} = ?`);
     params.push(value.slice(0, 20));
   };
-  exact('p.language', filters.language);
+  // A voice that speaks many languages matches every language.
+  if (filters.language) {
+    where.push("(p.language = ? OR p.language = 'mul')");
+    params.push(filters.language.slice(0, 20));
+  }
   exact('p.gender', filters.gender);
   exact('p.accent', filters.accent);
   exact('m.provider_id', filters.provider);

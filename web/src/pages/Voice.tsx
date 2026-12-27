@@ -1,6 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { User } from '../../../shared/api';
 import { priceFor } from '../../../shared/credits';
+import {
+  autoTag,
+  billedText,
+  EMOTION_SUPPORT,
+  hasTags,
+  isVietnamese,
+  MOODS,
+  stripTags,
+  tagFor,
+  type Effect,
+  type Mood,
+} from '../../../shared/emotions';
 import {
   cleanText,
   countCharacters,
@@ -20,6 +32,9 @@ import { Link } from '../router';
 import { count, useWallet } from '../wallet';
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
+/** 'mul' is a voice that speaks many languages. */
+const languageName = (code: string) =>
+  code === 'mul' ? 'Many languages' : (names.of(code) ?? code);
 const ACCENTS = { north: 'Northern', central: 'Central', south: 'Southern' };
 const GENDERS: Record<string, string> = {
   female: 'Female',
@@ -30,9 +45,10 @@ const GENDERS: Record<string, string> = {
 
 const describe = (voice: Voice) =>
   [
-    names.of(voice.language) ?? voice.language,
+    languageName(voice.language),
     voice.accent && ACCENTS[voice.accent],
     voice.gender !== 'unknown' && GENDERS[voice.gender],
+    EMOTION_SUPPORT[voice.provider] === 'acted' && 'acts emotions',
     voice.engine === 'device' ? 'free, made on your phone' : `${voice.creditsPer1000} Credits per 1,000`,
   ]
     .filter(Boolean)
@@ -110,7 +126,8 @@ export function VoiceStudio({ user }: { user: User }) {
   async function preview(target: Voice) {
     const audio = player.current!;
     if (target.sampleUrl) {
-      audio.src = target.sampleUrl;
+      // Passed through this site: some networks cannot reach the sample host.
+      audio.src = `/api/voices/file/sample?voice=${encodeURIComponent(target.id)}`;
     } else {
       const sample = await api<{ audio: string; contentType: string }>('/voices/preview', 'POST', {
         voiceId: target.id,
@@ -158,7 +175,7 @@ export function VoiceStudio({ user }: { user: User }) {
 
       {clips.length > 0 && (
         <details>
-          <summary>Paid audio still kept ({clips.length})</summary>
+          <summary>{`Paid audio still kept (${clips.length})`}</summary>
           <p className="muted small">Download it soon: it is removed after about an hour.</p>
           <ul className="rows">
             {clips.map((clip) => (
@@ -228,19 +245,31 @@ function Generator(props: {
   const pending = useRef<{ signature: string; id: string } | null>(null);
 
   const onDevice = voice.engine === 'device';
-  const max = onDevice ? DEVICE_MAX_CHARACTERS : props.maxCharacters;
+  const max = onDevice
+    ? DEVICE_MAX_CHARACTERS
+    : Math.min(props.maxCharacters, voice.maxCharacters ?? Infinity);
   const characters = countCharacters(text);
+  const spoken = countCharacters(stripTags(cleanText(text)));
+  // Emotion tags change what a paid provider is sent, and the price follows it.
+  const billed = countCharacters(billedText(voice.provider, cleanText(text)));
   // priceFor refuses a quantity of nothing, and the box starts empty.
-  const credits = characters
-    ? priceFor({ credits: voice.creditsPer1000, unit: '1000_chars' }, characters)
-    : 0;
+  const credits =
+    !onDevice && billed
+      ? priceFor({ credits: voice.creditsPer1000, unit: '1000_chars' }, billed)
+      : 0;
   const short = !onDevice && wallet !== null && wallet.purchased < credits;
 
   function generate() {
     setStatus('');
     void making.run(async () => {
       if (onDevice) {
-        const audio = await speakOnDevice(voice.device!, cleanText(text), speed, setStatus);
+        const audio = await speakOnDevice(
+          voice.id,
+          voice.device!,
+          cleanText(text),
+          speed,
+          setStatus,
+        );
         props.onResult(audio, voice.name, `${voice.name}, free`);
         setStatus('');
         api('/voices/used', 'POST', { voiceId: voice.id }).catch(() => {});
@@ -291,18 +320,13 @@ function Generator(props: {
         </button>
       </p>
       <ErrorText>{sample.error}</ErrorText>
-      <label className="field">
-        <span>Text to speak</span>
-        <textarea
-          rows={6}
-          value={text}
-          maxLength={max}
-          onChange={(event) => props.onText(event.target.value)}
-        />
-        <small>
-          {count(characters)} of {count(max)} characters
-        </small>
-      </label>
+      <TextWithTags voice={voice} text={text} max={max} onText={props.onText} />
+      {/* One string: page translation loses updates to a line made of several pieces. */}
+      <p className="muted small">
+        {`${count(characters)} of ${count(max)} characters${
+          !onDevice && billed !== characters ? `. The price counts ${count(billed)}.` : ''
+        }`}
+      </p>
       {voice.speed && (
         <Slider label="Speed" value={speed} range={voice.speed} onChange={setSpeed} />
       )}
@@ -321,7 +345,7 @@ function Generator(props: {
       ) : (
         <p className="muted small">
           Paid with Purchased Credits only.
-          {wallet && ` You have ${count(wallet.purchased)}.`}{' '}
+          <span>{wallet ? ` You have ${count(wallet.purchased)}. ` : ' '}</span>
           {short && <Link to="/topup">Top up</Link>}
         </p>
       )}
@@ -332,7 +356,7 @@ function Generator(props: {
       <button
         type="button"
         className="button"
-        disabled={making.busy || characters < 3 || characters > max || short}
+        disabled={making.busy || spoken < 3 || characters > max || short}
         onClick={generate}
       >
         {making.busy
@@ -345,6 +369,130 @@ function Generator(props: {
   );
 }
 
+const MOOD_BUTTONS = Object.keys(MOODS) as Mood[];
+const LABELS: Record<Mood | Effect, string> = {
+  happy: 'Happy',
+  excited: 'Excited',
+  sad: 'Sad',
+  angry: 'Angry',
+  calm: 'Calm',
+  serious: 'Serious',
+  whisper: 'Whisper',
+  neutral: 'Neutral',
+  pause: 'Pause',
+  longPause: 'Long pause',
+  laugh: 'Laugh',
+  sigh: 'Sigh',
+};
+
+/** The text box with its emotion tag buttons and auto tag. */
+function TextWithTags(props: {
+  voice: Voice;
+  text: string;
+  max: number;
+  onText: (text: string) => void;
+}) {
+  const { voice, text, max, onText } = props;
+  const area = useRef<HTMLTextAreaElement>(null);
+  // Where the cursor goes once an inserted tag is on screen.
+  const cursor = useRef<number | null>(null);
+  const [notice, setNotice] = useState('');
+  useLayoutEffect(() => {
+    // Not focused, so a phone keyboard stays closed.
+    if (cursor.current !== null) area.current?.setSelectionRange(cursor.current, cursor.current);
+    cursor.current = null;
+  }, [text]);
+  const support = EMOTION_SUPPORT[voice.provider];
+  // Tags are written in the language of the text. Both are understood.
+  const vietnamese = text.trim()
+    ? isVietnamese(text)
+    : voice.language.startsWith('vi') || voice.language === 'mul';
+  const effects: Effect[] =
+    support === 'acted' ? ['pause', 'longPause', 'laugh', 'sigh'] : ['pause', 'longPause'];
+
+  function insert(id: Mood | Effect) {
+    const box = area.current!;
+    const from = box.selectionStart;
+    const before = text.slice(0, from);
+    const after = text.slice(box.selectionEnd);
+    const tag = `${before && !/\s$/.test(before) ? ' ' : ''}${tagFor(id, vietnamese)}${/^\s/.test(after) ? '' : ' '}`;
+    const next = before + tag + after;
+    if (next.length > max) return setNotice('No room for another tag.');
+    setNotice('');
+    // The next tag, or typing, goes after this one.
+    cursor.current = from + tag.length;
+    onText(next);
+  }
+
+  function auto() {
+    if (hasTags(text)) return setNotice('The text already has tags. Tap Remove tags first.');
+    const result = autoTag(text);
+    if (!result.added) return setNotice('No feeling found in the words. Add tags with the buttons.');
+    if (result.text.length > max) return setNotice('The tags do not fit. Shorten the text.');
+    setNotice(`Added ${result.added} tags. Check them and change any that are wrong.`);
+    onText(result.text);
+  }
+
+  return (
+    <>
+      <label className="field">
+        <span>Text to speak</span>
+        <textarea
+          ref={area}
+          rows={6}
+          value={text}
+          maxLength={max}
+          onChange={(event) => {
+            setNotice('');
+            onText(event.target.value);
+          }}
+        />
+      </label>
+      {support === 'none' ? (
+        hasTags(text) && (
+          <p className="muted small">This voice cannot do emotions. Tags are removed.</p>
+        )
+      ) : (
+        <>
+          <p className="actions tags" role="group" aria-label="Emotion tags">
+            {[...MOOD_BUTTONS, ...effects].map((id) => (
+              <button key={id} type="button" onClick={() => insert(id)}>
+                {LABELS[id]}
+              </button>
+            ))}
+          </p>
+          <p className="actions">
+            <button type="button" disabled={!text.trim()} onClick={auto}>
+              Auto tag
+            </button>
+            <button
+              type="button"
+              disabled={!hasTags(text)}
+              onClick={() => {
+                setNotice('');
+                onText(stripTags(text));
+              }}
+            >
+              Remove tags
+            </button>
+          </p>
+          <p className="muted small">
+            A feeling lasts until the next tag.{' '}
+            {support === 'acted'
+              ? 'This voice acts it. On the free tier Google may use your text to improve its products.'
+              : voice.provider === 'piper'
+                ? 'This voice cannot act: it only changes speed, pitch, volume and pauses.'
+                : 'This voice only changes speed, pitch, volume and pauses. Tags add to the price.'}
+          </p>
+        </>
+      )}
+      <p role="status" className="notice">
+        {notice}
+      </p>
+    </>
+  );
+}
+
 function Slider(props: {
   label: string;
   value: number;
@@ -353,9 +501,7 @@ function Slider(props: {
 }) {
   return (
     <label className="field">
-      <span>
-        {props.label}: {props.value}
-      </span>
+      <span>{`${props.label}: ${props.value}`}</span>
       <input
         type="range"
         min={props.range.min}
@@ -387,6 +533,7 @@ function Library(props: {
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState('');
   const latest = useRef(0);
+  const many = facets.languages.find((entry) => entry.code === 'mul')?.voices ?? 0;
   const row = useAction();
 
   const load = useCallback(
@@ -474,7 +621,8 @@ function Library(props: {
           'All languages',
           facets.languages.map((entry) => [
             entry.code,
-            `${names.of(entry.code) ?? entry.code} (${entry.voices})`,
+            // Voices that speak many languages are listed under each one too.
+            `${languageName(entry.code)} (${entry.voices + (entry.code === 'mul' ? 0 : many)})`,
           ]),
         )}
         {select(

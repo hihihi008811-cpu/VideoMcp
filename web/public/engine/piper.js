@@ -55,9 +55,22 @@ function engine(ORT, PHONEMIZE) {
     return lines.map((line) => JSON.parse(line).phoneme_ids);
   }
 
+  /** Changes pitch by reading the samples faster or slower, and sets the volume. */
+  function adjust(samples, ratio, volume) {
+    if (ratio === 1 && volume === 1) return samples;
+    const out = new Float32Array(Math.floor(samples.length / ratio));
+    for (let i = 0; i < out.length; i++) {
+      const at = i * ratio;
+      const low = Math.floor(at);
+      const here = samples[low];
+      out[i] = (here + ((samples[low + 1] ?? here) - here) * (at - low)) * volume;
+    }
+    return out;
+  }
+
   function wav(chunks, rate) {
-    const silence = Math.round(rate * 0.2);
-    const samples = chunks.reduce((sum, chunk) => sum + chunk.length + silence, 0);
+    const quiet = (chunk) => Math.round(rate * chunk.silence);
+    const samples = chunks.reduce((sum, chunk) => sum + chunk.samples.length + quiet(chunk), 0);
     const view = new DataView(new ArrayBuffer(44 + samples * 2));
     const tag = (at, text) =>
       [...text].forEach((letter, i) => view.setUint8(at + i, letter.charCodeAt(0)));
@@ -75,17 +88,17 @@ function engine(ORT, PHONEMIZE) {
     view.setUint32(40, samples * 2, true);
     let at = 44;
     for (const chunk of chunks) {
-      for (const value of chunk) {
+      for (const value of chunk.samples) {
         view.setInt16(at, Math.max(-1, Math.min(1, value)) * 0x7fff, true);
         at += 2;
       }
-      at += silence * 2;
+      at += quiet(chunk) * 2;
     }
     return view.buffer;
   }
 
   self.onmessage = async ({ data }) => {
-    const { id, key, model, config, text, speaker, speed } = data;
+    const { id, key, model, config, segments, speaker } = data;
     try {
       if (loaded !== key) {
         if (!model) return self.postMessage({ id, needModel: true });
@@ -94,29 +107,37 @@ function engine(ORT, PHONEMIZE) {
         session = await ort.InferenceSession.create(model);
         loaded = key;
       }
-      const ids = await phonemes(config.espeak.voice, split(text));
+      // Each segment is a stretch of text in one mood.
+      const parts = segments.map((segment) => ({ ...segment, sentences: split(segment.text) }));
+      const sentences = parts.flatMap((part) => part.sentences);
+      if (sentences.length === 0) throw new Error('There is nothing to say in this text.');
+      const ids = await phonemes(config.espeak.voice, sentences);
+      const { noise_scale, length_scale, noise_w } = config.inference;
       const chunks = [];
-      for (const sentence of ids) {
-        const feeds = {
-          input: new ort.Tensor('int64', BigInt64Array.from(sentence, BigInt), [1, sentence.length]),
-          input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(sentence.length)]), [1]),
-          scales: new ort.Tensor(
-            'float32',
-            Float32Array.from([
-              config.inference.noise_scale,
-              config.inference.length_scale / speed,
-              config.inference.noise_w,
-            ]),
-            [3],
-          ),
-        };
-        if (Object.keys(config.speaker_id_map ?? {}).length) {
-          feeds.sid = new ort.Tensor('int64', BigInt64Array.from([BigInt(speaker)]), [1]);
+      let next = 0;
+      for (const part of parts) {
+        // A higher pitch shortens the audio, so it is made that much slower first.
+        const ratio = 2 ** (part.pitch / 12);
+        const scales = Float32Array.from([
+          noise_scale * part.variation,
+          (length_scale * ratio) / part.speed,
+          noise_w * part.variation,
+        ]);
+        for (let i = 0; i < part.sentences.length; i++) {
+          const sentence = ids[next++];
+          const feeds = {
+            input: new ort.Tensor('int64', BigInt64Array.from(sentence, BigInt), [1, sentence.length]),
+            input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(sentence.length)]), [1]),
+            scales: new ort.Tensor('float32', scales, [3]),
+          };
+          if (Object.keys(config.speaker_id_map ?? {}).length) {
+            feeds.sid = new ort.Tensor('int64', BigInt64Array.from([BigInt(speaker)]), [1]);
+          }
+          const { output } = await session.run(feeds);
+          chunks.push({ samples: adjust(output.data, ratio, part.volume), silence: part.pause });
         }
-        const { output } = await session.run(feeds);
-        chunks.push(output.data);
+        if (part.silence) chunks.push({ samples: [], silence: part.silence });
       }
-      if (chunks.length === 0) throw new Error('There is nothing to say in this text.');
       const audio = wav(chunks, config.audio.sample_rate);
       self.postMessage({ id, wav: audio }, [audio]);
     } catch (error) {

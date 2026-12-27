@@ -3,8 +3,8 @@
 An AI video studio that Claude controls through Remote MCP.
 
 **Status: phase 5 of 9.** Accounts, projects, the Credit wallet, QR top-ups approved by an
-admin, the Claude connection and the voice generator work in tests. Not deployed, and not tried
-with a real voice provider or a real Piper model. Video analysis, editing and rendering are not
+admin, the Claude connection and the voice generator, with emotion tags, work in tests. Not
+tried with a real paid voice provider. Video analysis, editing and rendering are not
 built yet, and rendering stays off under the
 [VPS policy](PROJECT_MANIFEST.md#vps-acquisition-policy).
 
@@ -51,6 +51,7 @@ tests/       Tests over Node's built-in SQLite
 | `POST /api/webhooks/sepay` | Signed SePay notification (off by default) |
 | `GET /api/voices`, `/facets`, `/one` · `PUT /api/voices/favorite` · `POST /api/voices/used` | Voice library |
 | `POST /api/voices/preview`, `/speech` · `GET /api/voices/clips`, `/clips/:id` | Listen and generate |
+| `GET /api/voices/file/model`, `config`, `sample` | Files of a device voice |
 | `GET /api/admin/voices` · `POST /api/admin/voices/sync`, `enable` | Admin only: fill the library |
 | `GET, PATCH /api/account/claude-spending` | Let Claude spend Credits (off by default) |
 | `POST /mcp` | Remote MCP endpoint (OAuth bearer token) |

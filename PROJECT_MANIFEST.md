@@ -1,11 +1,13 @@
 # Project manifest
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Current phase
 
-Phase 5 (voice generator) and manual QR payments: code complete, **not deployed, and not tried
-with a real voice provider, a real Piper model, the real Claude app or real money**.
+Phase 5 (voice generator) and manual QR payments: deployed by the owner on 2026-12-26.
+Emotion tags, auto tag, Gemini voices and the voice file pass-through were added on
+2026-12-27. **Not tried with a real Gemini, Google or FPT key, and Piper speech not yet
+confirmed on a real phone.**
 
 ## VPS acquisition policy
 
@@ -92,6 +94,7 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
 - VPS policy: render gate, demand records, `worker/src/lib/vps.ts`, `/admin/vps`.
 - Phase 5: `migrations/0009`, `worker/src/lib/voice/`, `/voice`, `/admin/voices`, the device
   engine in `web/public/engine/`, tools `voice_list`, `voice_preview`, `voice_generate`.
+- Emotion tags: `shared/emotions.ts`, `migrations/0010` (Gemini), `worker/src/lib/voice/files.ts`.
 - Manual payments: `migrations/0008`, approval in `worker/src/lib/payments.ts`,
   `/admin/payments`.
 

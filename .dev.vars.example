@@ -16,6 +16,7 @@ PAY_ACCOUNT_NAME=
 # Voice providers. Optional: a provider without its key is shown as not set up.
 GOOGLE_TTS_API_KEY=
 FPT_TTS_API_KEY=
+GEMINI_API_KEY=
 
 # Automatic crediting by SePay. OFF unless SEPAY_AUTO_CREDIT is exactly "on".
 # An admin approves every top-up by hand while it is off. See docs/DEPLOY.md.

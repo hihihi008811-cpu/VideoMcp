@@ -526,3 +526,10 @@ summary {
   cursor: pointer;
   min-height: 2.75rem;
 }
+
+/* The emotion tag buttons: many, so smaller. */
+.tags button {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}

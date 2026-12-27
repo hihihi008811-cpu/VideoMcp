@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { app } from '../worker/src/app';
+import { toSsml } from '../shared/emotions';
 import { getWallet, grantPurchased, reserve } from '../worker/src/lib/credits';
 import { makeFpt } from '../worker/src/lib/voice/providers';
 import { tidyVoices } from '../worker/src/lib/voice/speech';
@@ -95,6 +96,7 @@ test('the library starts empty and only an admin can fill it', async () => {
       ['piper', true],
       ['google', false],
       ['fpt', false],
+      ['gemini', false],
     ],
   );
 });
@@ -434,4 +436,128 @@ test('FPT: the finished file is fetched only from FPT', async () => {
     await assert.rejects(fpt.synthesize!(env, request), /unexpected answer/);
     assert.equal(asked.length, 1, address);
   }
+});
+
+const GEMINI_KEY = { GEMINI_API_KEY: 'key' };
+
+test('Gemini voices are listed once and found under any language', async () => {
+  const t = await setup(GEMINI_KEY);
+  assert.equal((await t.sync('gemini')).data.found, 30);
+  await t.sync('gemini');
+  assert.equal(t.count('voice_profiles'), 30);
+  const { voices } = await t.list('language=vi-VN');
+  assert.equal(voices.length, 30);
+  assert.deepEqual(
+    [voices[0].language, voices[0].engine, voices[0].creditsPer1000, voices[0].maxCharacters],
+    ['mul', 'server', 330, 400],
+  );
+  assert.equal((await t.list('gender=female')).voices.length, 14);
+  assert.equal((await t.list('q=tieng+viet+kore')).voices.length, 1);
+});
+
+test('Gemini speech sends directions for each mood and charges the typed text', async () => {
+  const t = await setup(GEMINI_KEY);
+  await t.sync('gemini');
+  await grantPurchased(t.d1, t.user.id, 1000, 'test');
+  const text = '[vui] Xin chào các bạn. [buồn] Tạm biệt.';
+  // 40 characters, tags included, at 330 Credits per 1,000.
+  const say = (changes: Record<string, unknown> = {}) =>
+    t.say({ voiceId: 'gemini:flash-lite:Kore', text, expectedCredits: 14, ...changes });
+
+  const made = await say();
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  assert.equal(made.data.clip.contentType, 'audio/wav');
+  assert.equal(made.data.charged, 14);
+  const sent = providers.spoken[0];
+  assert.equal(sent.model, 'gemini-3.8-flash-lite-tts');
+  assert.deepEqual(sent.generation_config.speech_config, [{ voice: 'Kore' }]);
+  assert.deepEqual(
+    sent.input[0].content.map((part: any) => [part.text, part.annotations[0].style]),
+    [
+      ['Xin chào các bạn.', 'happy, warm and smiling'],
+      ['Tạm biệt.', 'sad and subdued'],
+    ],
+  );
+
+  const long = await say({ text: 'a'.repeat(401), requestId: 'request-long' });
+  assert.equal(long.data.error.code, 'invalid_text');
+  const empty = await say({ text: '[vui] [nghỉ]', requestId: 'request-tags' });
+  assert.equal(empty.data.error.code, 'invalid_text');
+
+  providers.failing = true;
+  const refused = await say({ requestId: 'request-fail' });
+  assert.match(refused.data.error.message, /limit.*Your Credits were returned/);
+  assert.equal((await t.wallet()).purchased, 986);
+});
+
+test('tags become SSML for Google and are removed for FPT', async () => {
+  const t = await setup({ GOOGLE_TTS_API_KEY: 'key' });
+  await t.sync('google');
+  await grantPurchased(t.d1, t.user.id, 1000, 'test');
+  const text = '[sad] Xin chào.';
+  const price = Math.ceil((toSsml(text).length * 45) / 1000);
+  // The typed text alone would cost 1 Credit.
+  assert.equal((await t.say({ text, expectedCredits: 1 })).data.error.code, 'price_changed');
+  const made = await t.say({ text, expectedCredits: price });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  assert.equal(providers.spoken[0].input.ssml, toSsml(text));
+  assert.equal(made.data.clip.characters, toSsml(text).length);
+
+  let body = '';
+  const fpt = makeFpt(async () => {});
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    if (String(input).endsWith('.mp3')) return new Response('ID3');
+    body = String(init?.body);
+    return Response.json({ error: 0, async: 'https://file01.fpt.ai/a.mp3' });
+  }) as typeof fetch;
+  await fpt.synthesize!({ FPT_TTS_API_KEY: 'k' } as any, {
+    voice: 'banmai',
+    language: 'vi-VN',
+    text: '[vui] Xin chào [nghỉ] bạn',
+    speed: 0,
+    pitch: 0,
+  });
+  assert.equal(body, 'Xin chào bạn');
+});
+
+test('device voice files come through this site, only for voices in use', async () => {
+  const t = await setup({ GOOGLE_TTS_API_KEY: 'key' });
+  await t.sync('piper');
+  await t.sync('google');
+  const id = 'piper:vi_VN-vais1000-medium:0';
+  const file = (kind: string, voice = id, headers: Record<string, string> = {}) =>
+    app.request(
+      `${ORIGIN}/api/voices/file/${kind}?voice=${encodeURIComponent(voice)}`,
+      { headers: { cookie: t.user.cookie, ...headers } },
+      t.env,
+    );
+
+  // Not switched on yet.
+  assert.equal((await file('model')).status, 404);
+  t.sqlite.exec("UPDATE voice_models SET enabled = 1 WHERE id = 'piper:vi_VN-vais1000-medium'");
+
+  const model = await file('model');
+  assert.equal(model.status, 200);
+  assert.equal(await model.text(), 'data');
+  assert.equal(model.headers.get('content-type'), 'application/octet-stream');
+  assert.match(providers.files[0]!.url, /^https:\/\/huggingface\.co\/rhasspy\/.*medium\.onnx$/);
+  await file('config');
+  assert.match(providers.files[1]!.url, /\.onnx\.json$/);
+  const sample = await file('sample', id, { range: 'bytes=0-1' });
+  assert.equal(sample.status, 206);
+  assert.equal(sample.headers.get('content-range'), 'bytes 0-1/4');
+  assert.equal(providers.files[2]!.range, 'bytes=0-1');
+
+  assert.equal((await file('other')).status, 404);
+  assert.equal((await file('model', 'google:Standard:vi-VN-Standard-A')).status, 404);
+  assert.equal((await file('model', 'https://example.com/x')).status, 404);
+  assert.equal(
+    (await app.request(`${ORIGIN}/api/voices/file/model?voice=${id}`, {}, t.env)).status,
+    401,
+  );
+
+  providers.fileStatus = 403;
+  const refused = await file('config');
+  assert.equal(refused.status, 502);
+  assert.match(((await refused.json()) as any).error.message, /Hugging Face.*403/);
 });

@@ -2,8 +2,10 @@ import { Hono } from 'hono';
 import type { VoiceFilters } from '../../../shared/voices';
 import type { AppContext } from '../env';
 import { ApiError, readJson } from '../lib/http';
+import { rateLimit } from '../lib/rateLimit';
 import { requireUser } from '../lib/session';
 import { findVoice, markRecent, searchVoices, setFavorite, voiceFacets } from '../lib/voice/catalog';
+import { voiceFile } from '../lib/voice/files';
 import { generate, getClip, listClips, preview } from '../lib/voice/speech';
 
 export const voiceRoutes = new Hono<AppContext>();
@@ -60,6 +62,13 @@ voiceRoutes.post('/preview', async (c) => {
   const { voiceId } = await readJson(c);
   const audio = await preview(c.env, c.get('user').id, voiceId);
   return c.json({ contentType: audio.contentType, audio: audio.base64 });
+});
+
+// The model, settings and sample of a voice that runs on the device.
+voiceRoutes.get('/file/:kind', async (c) => {
+  const userId = c.get('user').id;
+  await rateLimit(c.env.DB, `voicefile:${userId}`, 120, 600);
+  return voiceFile(c.env, userId, c.req.query('voice'), c.req.param('kind'), c.req.header('range'));
 });
 
 voiceRoutes.put('/favorite', async (c) => {

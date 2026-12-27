@@ -46,6 +46,14 @@ Today the Worker and D1 exist. Nothing else is needed or paid for.
 - **Piper runs on the user's device**, in a sandboxed frame (`web/public/engine/`) with no
   access to the site's cookies or storage. It loads the ONNX runtime and the phonemizer from
   public CDNs at fixed versions. The phonemizer contains espeak-ng (GPL-3.0).
+- **Emotion tags** are parsed by `shared/emotions.ts`, used by the browser and the Worker so
+  both price the same text. Each engine gets its own form: directions for Gemini, SSML for
+  Google Cloud, speed, pitch and volume per segment for Piper, plain words for FPT.AI.
+- **Device voice files pass through the Worker** (`/api/voices/file/`), streamed from the one
+  Piper repository, because some phones cannot fetch them from Hugging Face directly. The
+  browser falls back to Hugging Face if that fails, and keeps the file once downloaded.
+- **Gemini audio is uncompressed**, so those voices take at most 400 characters: the result
+  must fit one database row.
 - **Paid speech: reserve, make, save, capture.** A failure releases the hold. Audio can be read
   only after the charge is final. It is kept for one hour in D1 as a delivery buffer; an hourly
   job removes it and refunds abandoned holds.

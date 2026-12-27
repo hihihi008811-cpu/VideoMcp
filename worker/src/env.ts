@@ -19,6 +19,8 @@ export interface Env {
   /** Voice providers. A provider without its key shows as not configured. */
   GOOGLE_TTS_API_KEY?: string;
   FPT_TTS_API_KEY?: string;
+  /** Google AI Studio key, for the voices that act emotion tags. */
+  GEMINI_API_KEY?: string;
 }
 
 export interface AppContext {

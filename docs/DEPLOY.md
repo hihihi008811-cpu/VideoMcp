@@ -143,6 +143,35 @@ setup**.
 1. Get a text-to-speech key at [fpt.ai](https://fpt.ai) and add it as `FPT_TTS_API_KEY`.
 2. Tap **Sync**, then check FPT's terms allow you to sell the audio before switching it on.
 
+**Gemini (acts the emotion tags; has a free tier).**
+
+1. Open [aistudio.google.com](https://aistudio.google.com), sign in and create an API key.
+   You must be 18 or older.
+2. In Cloudflare add it to the Worker as the Secret `GEMINI_API_KEY`.
+3. Tap **Sync** beside Gemini on the Voice setup page.
+4. On the free tier Google may use the text and audio to improve its products, limits the
+   requests per day, and does not allow serving people in the EEA, the UK or Switzerland.
+   Enabling billing for the key changes that; check Google's current terms and prices.
+
+Gemini voices are paid with Purchased Credits on your site even while Google charges you
+nothing. To try one yourself, make a top-up order and approve it.
+
+## Emotion tags
+
+Words in square brackets set the feeling until the next tag, in English or Vietnamese:
+`[happy] [excited] [sad] [angry] [calm] [serious] [whisper] [neutral]`, or
+`[vui] [hào hứng] [buồn] [giận] [nhẹ nhàng] [nghiêm túc] [thì thầm] [bình thường]`.
+Sounds and silence: `[pause] [long pause] [laugh] [sigh]` or
+`[nghỉ] [nghỉ dài] [cười] [thở dài]`. **Auto tag** adds them from simple word and
+punctuation rules; check what it added.
+
+| Voice | What a tag does |
+| --- | --- |
+| Gemini | The voice acts the feeling and makes the sounds |
+| Piper | Speed, pitch, volume and pauses change; it does not act |
+| Google Cloud | Speed, pitch, volume and pauses (SSML); the markup counts toward the price |
+| FPT.AI | Tags are removed |
+
 If a Sync fails with error 1102 (the free plan's CPU limit), tap it once more. If it keeps
 failing, tell Claude.
 

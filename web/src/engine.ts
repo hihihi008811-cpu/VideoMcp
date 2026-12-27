@@ -1,5 +1,6 @@
 // Talks to the sandboxed speech engine in /engine/piper. Model files are downloaded and
 // kept here, then handed to the engine, which has no storage of its own.
+import { deviceSegments } from '../../shared/emotions';
 import type { DeviceModel } from '../../shared/voices';
 
 const CACHE = 'piper-models-v1';
@@ -44,32 +45,55 @@ function start(): Promise<Window> {
   return started;
 }
 
-async function download(url: string, progress?: (bytes: number) => void): Promise<ArrayBuffer> {
+/**
+ * Through this site first: some networks and browsers cannot reach the model host. The host
+ * itself is the fallback.
+ */
+async function fetchFile(own: string, source: string): Promise<Response> {
+  const first = await fetch(own).catch(() => null);
+  if (first?.ok && first.body) return first;
+  const second = await fetch(source).catch(() => null);
+  if (second?.ok && second.body) return second;
+  const detail = await first?.json().catch(() => null);
+  const reason = first ? `HTTP ${first.status}` : 'no connection';
+  throw new Error(
+    detail?.error?.message ?? `The voice model could not be downloaded (${reason}).`,
+  );
+}
+
+/** Kept under the source address, so files downloaded earlier are still found. */
+async function download(
+  own: string,
+  source: string,
+  progress?: (bytes: number) => void,
+  expected = 0,
+): Promise<ArrayBuffer> {
   // Storage can be missing or full. Then the file is simply downloaded again next time.
   const cache = await caches.open(CACHE).catch(() => null);
-  const kept = await cache?.match(url).catch(() => undefined);
+  const kept = await cache?.match(source).catch(() => undefined);
   if (kept) return kept.arrayBuffer();
 
-  const response = await fetch(url).catch(() => null);
-  if (!response?.ok || !response.body) {
-    throw new Error('The voice model could not be downloaded. Check your connection.');
-  }
+  const response = await fetchFile(own, source);
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
-  const reader = response.body.getReader();
+  const reader = response.body!.getReader();
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    size += value.length;
+    const next = await reader.read().catch(() => null);
+    if (!next) throw new Error('The download was interrupted. Tap Generate again.');
+    if (next.done) break;
+    parts.push(next.value);
+    size += next.value.length;
     progress?.(size);
   }
+  // A half file must never be kept.
+  if (size < expected * 0.99) throw new Error('The download was cut off. Tap Generate again.');
   const file = new Blob(parts);
-  await cache?.put(url, new Response(file)).catch(() => {});
+  await cache?.put(source, new Response(file)).catch(() => {});
   return file.arrayBuffer();
 }
 
 async function run(
+  voiceId: string,
   model: DeviceModel,
   text: string,
   speed: number,
@@ -77,9 +101,19 @@ async function run(
 ): Promise<Blob> {
   status('Starting the speech engine…');
   const engine = await start();
-  const config = JSON.parse(new TextDecoder().decode(await download(model.configUrl)));
+  const file = (kind: 'model' | 'config') =>
+    `/api/voices/file/${kind}?voice=${encodeURIComponent(voiceId)}`;
+  const settings = await download(file('config'), model.configUrl);
+  let config;
+  try {
+    config = JSON.parse(new TextDecoder().decode(settings));
+  } catch {
+    await caches.open(CACHE).then((cache) => cache.delete(model.configUrl)).catch(() => {});
+    throw new Error('The voice settings were damaged. Tap Generate again.');
+  }
   const id = crypto.randomUUID();
-  const request = { id, key: model.modelUrl, config, text, speed, speaker: model.speaker };
+  const segments = deviceSegments(text, speed);
+  const request = { id, key: model.modelUrl, config, segments, speaker: model.speaker };
 
   return new Promise<Blob>((resolve, reject) => {
     const finish = (error: string | null, audio?: Blob) => {
@@ -100,11 +134,14 @@ async function run(
       if (data.needModel) {
         try {
           const total = Math.round(model.sizeBytes / 1e6);
-          const file = await download(model.modelUrl, (bytes) =>
-            status(`Downloading the voice: ${Math.round(bytes / 1e6)} of ${total} MB`),
+          const weights = await download(
+            file('model'),
+            model.modelUrl,
+            (bytes) => status(`Downloading the voice: ${Math.round(bytes / 1e6)} of ${total} MB`),
+            model.sizeBytes,
           );
           status('Making speech…');
-          engine.postMessage({ ...request, model: file }, '*', [file]);
+          engine.postMessage({ ...request, model: weights }, '*', [weights]);
         } catch (failure) {
           finish((failure as Error).message);
         }

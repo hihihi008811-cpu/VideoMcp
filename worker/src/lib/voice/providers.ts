@@ -1,5 +1,6 @@
 // One adapter per voice provider: what voices it has, and how to make speech with it.
 // A provider without its key reports "not configured" and is never called.
+import { EFFECTS, hasTags, MOODS, parseTags, stripTags, toSsml, type Mood } from '../../../../shared/emotions';
 import { base64 } from '../../../../shared/encoding';
 import type { ProviderId, Range } from '../../../../shared/voices';
 import type { Env } from '../../env';
@@ -25,6 +26,8 @@ export interface Engine {
   configUrl?: string;
   sampleBase?: string;
   sizeBytes?: number;
+  /** A lower limit than the site's, for voices with large audio. */
+  maxCharacters?: number;
 }
 
 export interface VoiceRecord {
@@ -77,7 +80,7 @@ async function getJson(response: Response, provider: string): Promise<any> {
 
 // ---------------------------------------------------------------- Piper (on device)
 
-const PIPER = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0';
+export const PIPER = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0';
 const CC_BY = 'CC BY 4.0';
 // Most Piper voices continue the training of the "lessac" voice, whose recordings
 // (Blizzard 2013) are licensed for research only.
@@ -239,7 +242,7 @@ const google: Provider = {
       method: 'POST',
       headers: { 'x-goog-api-key': env.GOOGLE_TTS_API_KEY!, 'content-type': 'application/json' },
       body: JSON.stringify({
-        input: { text: request.text },
+        input: hasTags(request.text) ? { ssml: toSsml(request.text) } : { text: request.text },
         voice: { languageCode: request.language, name: request.voice },
         audioConfig: {
           audioEncoding: 'MP3',
@@ -317,7 +320,7 @@ export function makeFpt(wait: (seconds: number) => Promise<unknown> = sleep): Pr
           speed: String(request.speed),
           format: 'mp3',
         },
-        body: request.text,
+        body: stripTags(request.text),
         signal: AbortSignal.timeout(TIMEOUT),
       });
       const body = await getJson(response, 'FPT.AI');
@@ -351,7 +354,145 @@ export function makeFpt(wait: (seconds: number) => Promise<unknown> = sleep): Pr
   };
 }
 
-export const PROVIDERS: Record<ProviderId, Provider> = { piper, google, fpt: makeFpt() };
+// ---------------------------------------------------------------- Gemini
+
+const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
+/** USD 12 per million output tokens from 2027: within the HD price. */
+const GEMINI_MODEL = 'gemini-3.8-flash-lite-tts';
+/** As base64 this still fits in one database row. */
+const GEMINI_MAX_BASE64 = 1_870_000;
+const GEMINI_TIMEOUT = 45_000;
+const GEMINI_FEMALE = [
+  'Achernar', 'Aoede', 'Autonoe', 'Callirrhoe', 'Despina', 'Erinome', 'Gacrux', 'Kore',
+  'Laomedeia', 'Leda', 'Pulcherrima', 'Sulafat', 'Vindemiatrix', 'Zephyr',
+];
+const GEMINI_MALE = [
+  'Achird', 'Algenib', 'Algieba', 'Alnilam', 'Charon', 'Enceladus', 'Fenrir', 'Iapetus', 'Orus',
+  'Puck', 'Rasalgethi', 'Sadachbia', 'Sadaltager', 'Schedar', 'Umbriel', 'Zubenelgenubi',
+];
+
+/** Gemini has a list of voices in its documentation, not in its API. */
+export const geminiCatalog = (): Catalog => ({
+  models: [
+    {
+      key: 'flash-lite',
+      name: 'Gemini 3.8 Flash-Lite TTS',
+      rateOperation: 'tts_hd',
+      commercialUse: 'allowed',
+      enabledByDefault: true,
+      licenseName: 'Gemini API terms',
+      licenseUrl: 'https://ai.google.dev/gemini-api/terms',
+      licenseNote:
+        'Your own AI Studio key. On the free tier Google may use the text and audio to improve its products, and limits requests per day.',
+      // 400 characters keep the audio small enough to hand over and to store.
+      engine: { speed: { min: 0.7, max: 1.3, step: 0.1, default: 1 }, maxCharacters: 400 },
+    },
+  ],
+  voices: [...GEMINI_FEMALE, ...GEMINI_MALE].map((name) => ({
+    modelKey: 'flash-lite',
+    externalId: name,
+    name,
+    // One voice speaks many languages, so it is listed once.
+    language: 'mul',
+    accent: null,
+    gender: GEMINI_FEMALE.includes(name) ? ('female' as const) : ('male' as const),
+  })),
+});
+
+/** The text as Gemini takes it: one piece per mood, each with its direction. */
+export function geminiContent(text: string, speed: number) {
+  const pace =
+    speed <= 0.8
+      ? 'very slow pace'
+      : speed < 1
+        ? 'slow pace'
+        : speed >= 1.2
+          ? 'very fast pace'
+          : speed > 1
+            ? 'fast pace'
+            : '';
+  const turns: { mood: Mood; text: string }[] = [];
+  let sounds = '';
+  for (const part of parseTags(text)) {
+    const last = turns.at(-1);
+    if ('effect' in part) {
+      const sound = EFFECTS[part.effect].inline;
+      if (last?.mood === part.mood) last.text += ` ${sound}`;
+      else sounds += `${sound} `;
+    } else if (last?.mood === part.mood) {
+      last.text += ` ${sounds}${part.text}`;
+      sounds = '';
+    } else {
+      turns.push({ mood: part.mood, text: sounds + part.text });
+      sounds = '';
+    }
+  }
+  if (sounds && turns.length) turns.at(-1)!.text += ` ${sounds.trim()}`;
+  return turns.map(({ mood, text: words }) => {
+    const style = [MOODS[mood].style, pace].filter(Boolean).join(', ');
+    return {
+      type: 'text',
+      text: words,
+      ...(style ? { annotations: [{ type: 'speech_metadata', style }] } : {}),
+    };
+  });
+}
+
+async function geminiJson(response: Response): Promise<any> {
+  if (response.ok) return response.json();
+  const body: any = await response.json().catch(() => null);
+  // Google's own explanation. It never holds our key.
+  const reason = String(body?.error?.message ?? '').slice(0, 160);
+  console.error(`Gemini answered ${response.status}: ${reason}`);
+  throw new ApiError(
+    502,
+    'provider_failed',
+    response.status === 429
+      ? "Gemini's limit for now is used up. Try again later."
+      : `Gemini refused the request (${response.status}). ${reason}`.trim(),
+  );
+}
+
+const gemini: Provider = {
+  id: 'gemini',
+  name: 'Gemini',
+  configured: (env) => Boolean(env.GEMINI_API_KEY),
+  async listVoices(env) {
+    // Makes no audio: it only proves that the key works and the model exists.
+    const response = await fetch(`${GEMINI}/models/${GEMINI_MODEL}`, {
+      headers: { 'x-goog-api-key': env.GEMINI_API_KEY! },
+      signal: AbortSignal.timeout(TIMEOUT),
+    });
+    await geminiJson(response);
+    return geminiCatalog();
+  },
+  async synthesize(env, request) {
+    const response = await fetch(`${GEMINI}/interactions`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': env.GEMINI_API_KEY!, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: GEMINI_MODEL,
+        input: [{ type: 'user_input', content: geminiContent(request.text, request.speed) }],
+        response_format: { type: 'audio', mime_type: 'audio/wav', sample_rate: 16000 },
+        generation_config: { speech_config: [{ voice: request.voice }] },
+      }),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT),
+    });
+    const body = await geminiJson(response);
+    const audio = (body?.steps ?? [])
+      .filter((step: any) => step?.type === 'model_output')
+      .flatMap((step: any) => step.content ?? [])
+      .filter((part: any) => part?.type === 'audio' && typeof part.data === 'string' && part.data)
+      .at(-1);
+    if (!audio) throw new ApiError(502, 'provider_failed', 'Gemini sent no audio.');
+    if (audio.data.length > GEMINI_MAX_BASE64) {
+      throw new ApiError(502, 'provider_failed', 'The audio is too large. Use a shorter text.');
+    }
+    return { contentType: 'audio/wav', base64: audio.data };
+  },
+};
+
+export const PROVIDERS: Record<ProviderId, Provider> = { piper, google, fpt: makeFpt(), gemini };
 
 export const configuredProviders = (env: Env): ProviderId[] =>
   Object.values(PROVIDERS)
