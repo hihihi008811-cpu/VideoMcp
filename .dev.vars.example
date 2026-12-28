@@ -26,5 +26,7 @@ SEPAY_ACCOUNT=
 SEPAY_BANK=
 SEPAY_ACCOUNT_NAME=
 
-# Build variable (Cloudflare build settings, not a Worker secret):
+# Build variables (Cloudflare build settings, not Worker secrets):
 # D1_DATABASE_ID=
+# Set after turning R2 on and creating the bucket. See docs/DEPLOY.md.
+# R2_BUCKET=videomcp-media

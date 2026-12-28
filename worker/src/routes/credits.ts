@@ -76,7 +76,9 @@ creditRoutes.get('/history', async (c) => {
 
 creditRoutes.get('/usage', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT u.rowid AS seq, COALESCE(r.label, u.action) AS label, u.source, u.credits,
+    `SELECT u.rowid AS seq,
+       COALESCE(r.label, CASE u.action WHEN 'storage_addon' THEN 'Extra storage' ELSE u.action END)
+         AS label, u.source, u.credits,
        u.created_at AS createdAt
      FROM usage_logs u LEFT JOIN credit_rates r ON r.operation = u.action
      WHERE u.user_id = ?1 AND u.rowid < ?2 ORDER BY u.rowid DESC LIMIT ?3`,

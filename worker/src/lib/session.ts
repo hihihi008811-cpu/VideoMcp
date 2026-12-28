@@ -42,21 +42,25 @@ export async function destroySession(c: Context<AppContext>): Promise<void> {
   clearSessionCookie(c);
 }
 
-export const requireUser = createMiddleware<AppContext>(async (c, next) => {
-  const token = getCookie(c, COOKIE, 'host');
-  const user = token
-    ? await c.env.DB.prepare(
-        `SELECT u.id, u.email, u.display_name AS displayName, u.role
-         FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
-      )
-        .bind(await sha256(token), now())
-        .first<User>()
-    : null;
-  if (!user) throw new ApiError(401, 'signed_out', 'Sign in to continue.');
-  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
-    await rateLimit(c.env.DB, `write:${user.id}`, 60, 60);
-  }
-  c.set('user', user);
-  await next();
-});
+/** Signed-in routes. Changes are counted per person in `bucket`, so uploads have room of their own. */
+export const signedIn = (bucket: string, writesPerMinute: number) =>
+  createMiddleware<AppContext>(async (c, next) => {
+    const token = getCookie(c, COOKIE, 'host');
+    const user = token
+      ? await c.env.DB.prepare(
+          `SELECT u.id, u.email, u.display_name AS displayName, u.role
+           FROM sessions s JOIN users u ON u.id = s.user_id
+           WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
+        )
+          .bind(await sha256(token), now())
+          .first<User>()
+      : null;
+    if (!user) throw new ApiError(401, 'signed_out', 'Sign in to continue.');
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+      await rateLimit(c.env.DB, `${bucket}:${user.id}`, writesPerMinute, 60);
+    }
+    c.set('user', user);
+    await next();
+  });
+
+export const requireUser = signedIn('write', 60);

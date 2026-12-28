@@ -1,5 +1,18 @@
+import type { Env } from '../env';
+import { refundStaleJobs } from './analysis';
 import { now } from './http';
+import { eraseExpired } from './media';
 import { tidyVoices } from './voice/speech';
+
+/** Refunds unfinished analysis and removes videos whose days are up. */
+export async function cleanupMedia(env: Env): Promise<void> {
+  // Expired files first, so that a failure further on cannot leave them stored.
+  await eraseExpired(env);
+  await refundStaleJobs(env.DB);
+  await env.DB.prepare('DELETE FROM transcribe_usage WHERE day < ?')
+    .bind(new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10))
+    .run();
+}
 
 export async function cleanup(db: D1Database): Promise<void> {
   await tidyVoices(db);

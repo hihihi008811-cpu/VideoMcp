@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cleanName, isClientKey } from '../../../shared/validation';
 import type { AppContext } from '../env';
 import { ApiError, now, readJson } from '../lib/http';
+import { eraseUserMedia } from '../lib/media';
 import { hashClientKey, identityHash, requirePepper, verifyClientKey } from '../lib/password';
 import { rateLimit } from '../lib/rateLimit';
 import { clearSessionCookie, createSession, requireUser } from '../lib/session';
@@ -90,6 +91,8 @@ accountRoutes.delete('/', async (c) => {
   await confirmPassword(c.env.DB, pepper, userId, body.clientKey);
 
   const db = c.env.DB;
+  // Files first: if removing them fails, the account stays and the person can retry.
+  await eraseUserMedia(c.env, userId);
   const emailHash = await identityHash(pepper, c.get('user').email);
   const removals = [
     'sessions',
@@ -100,6 +103,7 @@ accountRoutes.delete('/', async (c) => {
     'voice_recent',
     'voice_clips',
     'video_jobs',
+    'transcribe_usage',
     'assets',
     'projects',
   ].map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId));

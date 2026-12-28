@@ -130,6 +130,9 @@ for (const [era, negotiation] of [
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
       'estimate_cost',
       'get_credit_balance',
+      'media_frames',
+      'media_get',
+      'media_list',
       'project_create',
       'project_list',
       'render_request',

@@ -37,7 +37,7 @@ export const FEATURES: Feature[] = [
   { label: 'Top-up by bank transfer, checked by an admin', phase: 3, available: true },
   { label: 'Claude connection (Remote MCP)', phase: 4, available: true },
   { label: 'Voice library and voice generator', phase: 5, available: true },
-  { label: 'Video upload, transcripts and analysis', phase: 6, available: false },
+  { label: 'Video upload, transcripts and analysis', phase: 6, available: true },
   { label: 'Timeline editing and rendering', phase: 7, available: false },
   { label: 'AI video director', phase: 8, available: false },
 ];

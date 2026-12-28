@@ -533,3 +533,60 @@ summary {
   padding: 0.25rem 0.75rem;
   font-size: 0.875rem;
 }
+
+video {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  background: #000;
+  border-radius: 8px;
+}
+
+input[type='file'] {
+  padding: 0.6rem;
+}
+
+/* A transcript line: its time, then the words. */
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.line button {
+  flex: none;
+  min-width: 4rem;
+  padding: 0.25rem 0.5rem;
+  color: var(--video);
+}
+
+.line span {
+  align-self: center;
+  min-width: 0;
+}
+
+.frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.frames button {
+  width: 100%;
+  padding: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.frames img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #000;
+  border-radius: 4px;
+}

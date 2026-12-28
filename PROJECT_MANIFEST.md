@@ -1,13 +1,26 @@
 # Project manifest
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## Current phase
 
-Phase 5 (voice generator) and manual QR payments: deployed by the owner on 2026-12-26.
-Emotion tags, auto tag, Gemini voices and the voice file pass-through were added on
-2026-12-27. **Not tried with a real Gemini, Google or FPT key, and Piper speech not yet
-confirmed on a real phone.**
+Phase 6 (video upload and analysis) is written and passes its tests. **Not deployed yet, and
+never run against real Cloudflare R2 or Workers AI.** The owner must turn R2 on
+([DEPLOY.md](docs/DEPLOY.md), step 11); until then the site runs with upload switched off.
+
+Phases 1 to 5, manual QR payments and emotion tags are in the repository. Phase 5 was deployed
+by the owner on 2026-12-26.
+
+## Phase 6 decisions
+
+Owner, 2026-12-27: files go to Cloudflare R2; files and results are deleted after **7 days**
+(users can delete early); at most **15 minutes and 300 MB** a video; Storage Add-on plans are
+to be proposed by us.
+
+Our own choices, for the owner to confirm: 1 GB and 50 videos free per person; 9 GB for the
+whole site; add-ons of 1 GB for 150 Credits and 3 GB for 400 Credits, each 30 days,
+**switched off**; 45 minutes of transcription a day per person; key frames free because the
+phone makes them (the 2 Credits a minute in the price table stays for a future server).
 
 ## VPS acquisition policy
 
@@ -66,8 +79,24 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
   fixed, except the two listed under known issues (mistyped bank code; late payment).
 - The type check passed with stand-in types for Cloudflare and React.
 
+## Phase 6 checks
+
+- 126 automated tests, with an in-memory bucket and speech model.
+- A phone-sized browser run against the real app code: upload in two parts, transcript, key
+  frames, seeking, download, delete, add-on refusal. Video was WebM; R2 and Whisper were
+  stand-ins.
+- A separate agent reviewed upload, links, Credits and deletion. Fixed: key frames ignored the
+  site-wide limit; a hold could be left behind if a database write failed; deleting many videos
+  asked the database once per video.
+
 ## Not verified
 
+- **Phase 6 has never touched real R2 or Workers AI.** The shape of Whisper's answer (timed
+  segments) and the wording of its "allowance used up" error come from documentation or memory;
+  the code falls back to plain text if segments are missing.
+- Reading a large video's sound on a real phone: memory use and time are unknown. MP4 and MOV
+  were not tried in a real browser; the test browser cannot play H.264.
+- Whether a 15 to 20 second chunk stays inside 10 ms of CPU on the free plan.
 - No run on real Cloudflare Workers or D1; `wrangler` was never run. CPU time was not
   measured there. Syncing about 1,500 voices took about 6 ms warm and 32 ms cold in Node; the
   free plan allows 10 ms.
@@ -95,6 +124,9 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
 - Phase 5: `migrations/0009`, `worker/src/lib/voice/`, `/voice`, `/admin/voices`, the device
   engine in `web/public/engine/`, tools `voice_list`, `voice_preview`, `voice_generate`.
 - Emotion tags: `shared/emotions.ts`, `migrations/0010` (Gemini), `worker/src/lib/voice/files.ts`.
+- Phase 6: `migrations/0011`, `shared/media.ts`, `worker/src/lib/media.ts`, `analysis.ts`,
+  `storagePlans.ts`, `/videos`, `/video`, `/admin/storage`, tools `media_list`, `media_get`,
+  `media_frames`.
 - Manual payments: `migrations/0008`, approval in `worker/src/lib/payments.ts`,
   `/admin/payments`.
 
@@ -102,13 +134,11 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
 
 | Phase | Work |
 | --- | --- |
-| 6 | R2 uploads, signed links, inspection, transcription, analyzer page |
 | 7 | Render worker, queues, timeline editor, jobs page. **Server only under the policy above** |
 | 8 | Director workflow and confirmation step |
 | 9 | Security review, general admin tools, end-to-end tests, final docs |
 
-Phase 6 may need paid services or a payment method on Cloudflare. Check that against rule 7
-before starting it. **Retention periods and storage plans are not decided: ask the owner.**
+R2 needs a payment card. It stays free below 10 GB; the site stops at 9 GB (rule 7).
 
 ## Dependencies
 
@@ -116,8 +146,8 @@ Runtime: `hono`, `react`, `react-dom`, `@modelcontextprotocol/server`, `zod`.
 Development: `typescript`, `esbuild`, `tsx`, `wrangler`, `@cloudflare/workers-types`,
 `@modelcontextprotocol/client`, `@types/*`. Loaded by the browser for Piper only:
 onnxruntime-web 1.18.0 (cdnjs), `@diffusionstudio/piper-wasm` 1.0.0 (jsDelivr), models from
-Hugging Face. Services: GitHub, Cloudflare Workers and D1, a bank account; optionally Google
-Cloud Text-to-Speech and FPT.AI.
+Hugging Face. Services: GitHub, Cloudflare Workers, D1 and Workers AI, a bank account;
+optionally Cloudflare R2, Google Cloud Text-to-Speech, Gemini and FPT.AI.
 
 ## Known issues and open decisions
 
@@ -146,5 +176,9 @@ Cloud Text-to-Speech and FPT.AI.
 - History cursors reveal roughly how many records exist across all users.
 - Minimum password length is checked only in the browser.
 - Someone who knows an email can trigger that account's 15-minute sign-in limit.
-- Account deletion must also erase R2 files once uploads exist (phase 6).
+- Video length, width and height are what the browser reports. A false length lowers the price
+  but also limits how much sound is transcribed to that length plus 2 seconds.
+- The rights tick box is the only check that a person may use a video.
+- Files past their time are removed by an hourly job, so they can stay up to an hour longer;
+  the site and links stop showing them at once.
 - Fonts load from Google Fonts; QR images load from vietqr.app.

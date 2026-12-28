@@ -21,6 +21,10 @@ export interface Env {
   FPT_TTS_API_KEY?: string;
   /** Google AI Studio key, for the voices that act emotion tags. */
   GEMINI_API_KEY?: string;
+  /** R2 bucket for uploaded videos. Absent until the owner turns R2 on. */
+  MEDIA?: R2Bucket;
+  /** Workers AI, used for speech-to-text. */
+  AI?: { run(model: string, inputs: Record<string, unknown>): Promise<unknown> };
 }
 
 export interface AppContext {

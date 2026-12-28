@@ -3,6 +3,7 @@ import type { User } from '../../shared/api';
 import { api, errorText, RequestError } from './api';
 import { ErrorText, Layout } from './components';
 import { AdminPayments } from './pages/AdminPayments';
+import { AdminStorage } from './pages/AdminStorage';
 import { AdminVoices } from './pages/AdminVoices';
 import { AdminVps } from './pages/AdminVps';
 import { AuthPage } from './pages/AuthPage';
@@ -16,6 +17,8 @@ import { Projects } from './pages/Projects';
 import { Settings } from './pages/Settings';
 import { TopUp } from './pages/TopUp';
 import { Usage } from './pages/Usage';
+import { VideoPage } from './pages/Video';
+import { Videos } from './pages/Videos';
 import { VoiceStudio } from './pages/Voice';
 import { WalletPage } from './pages/WalletPage';
 import { Link, navigate, rememberPage, takeRememberedPage, usePath } from './router';
@@ -30,6 +33,9 @@ const PRIVATE = [
   '/settings',
   '/connect',
   '/voice',
+  '/videos',
+  '/video',
+  '/admin/storage',
   '/admin/vps',
   '/admin/payments',
   '/admin/voices',
@@ -97,6 +103,9 @@ export function App() {
       if (path === '/payments') return <Payments />;
       if (path === '/connect') return <Connect />;
       if (path === '/voice') return <VoiceStudio user={user} />;
+      if (path === '/videos') return <Videos user={user} />;
+      if (path === '/video') return <VideoPage />;
+      if (path === '/admin/storage') return <AdminStorage />;
       if (path === '/admin/vps') return <AdminVps />;
       if (path === '/admin/payments') return <AdminPayments />;
       if (path === '/admin/voices') return <AdminVoices />;

@@ -9,7 +9,7 @@ can change slightly over time.
 1. Create a new repository named `videomcp` and tick **Add a README**.
 2. **Add file → Create new file**. As the name, type `.github/workflows/unpack.yml`
    (the slashes create folders). Paste the contents of `unpack.yml` and commit.
-3. **Add file → Upload files**, choose `videomcp-phase5.zip`, commit.
+3. **Add file → Upload files**, choose the VideoMCP ZIP you were given, commit.
 4. Open the **Actions** tab and wait for **Unpack and check** to finish. A green tick
    means the type check, tests and build passed. If it is red, open the failed step,
    copy the error and send it to Claude.
@@ -181,7 +181,7 @@ made once per voice and then reused.
 ## 10. Server (VPS) policy
 
 **Do not rent or buy a server yet.** This version cannot use one: rendering is switched off
-and the render worker arrives in phase 7.
+and the render worker arrives in phase 7. Video upload and transcripts do not need a server.
 
 The rule: get a server only after **4 to 5 consecutive months** averaging about **20 to 40
 paying customers**, with recurring revenue, real render demand, known operating costs, and
@@ -199,12 +199,53 @@ Once a month, on **VPS readiness**:
 the figures you saw. It buys nothing and does not switch rendering on. You would still
 choose and pay for the server yourself.
 
+## 11. Video upload, transcripts and key frames
+
+Until you do this, the site works and the **Videos** tab says upload is not switched on.
+
+**Read first.** Turning on R2 asks for a payment card, and Cloudflare may check the card with
+a small temporary hold. R2 is free up to 10 GB stored, 1 million writes and 10 million reads a
+month. Above that Cloudflare charges the card, and R2 has no spending limit that you can set.
+The site stops accepting uploads at 9 GB. Check R2's current terms before you enter the card.
+
+1. Cloudflare dashboard → **Storage & Databases → R2 object storage** → turn it on.
+2. **Create bucket**, name it `videomcp-media`, keep the **Standard** class. Do not make it
+   public: the site serves the files itself.
+3. Open the bucket → **Settings → Object lifecycle rules** → add a rule that deletes objects
+   **8 days** after upload. This is a second safety net; the site already deletes after 7.
+4. Open the Worker → **Settings → Build** → add a **build variable** `R2_BUCKET` with the value
+   `videomcp-media`.
+5. Retry the last build (or make any small edit on GitHub). The deploy log must not say
+   `R2_BUCKET is not set`.
+6. On the site, open **Videos**, upload a short clip, then tap **Transcribe** and
+   **Save key frames**.
+
+Transcripts use Cloudflare Workers AI (Whisper). Nothing to set up: it is part of the deploy.
+On the free plan it stops at a daily allowance, about 200 minutes of sound for the whole site,
+and starts again at 07:00 Vietnam time. One person can use 45 minutes a day.
+
+Limits you can change in the D1 console:
+
+```sql
+UPDATE app_settings SET value = 7 WHERE key = 'media_retention_days';        -- days kept
+UPDATE app_settings SET value = 1000000000 WHERE key = 'storage_free_bytes';  -- per person
+UPDATE app_settings SET value = 9000000000 WHERE key = 'storage_total_bytes'; -- whole site
+UPDATE app_settings SET value = 2700 WHERE key = 'transcribe_user_daily_seconds';
+```
+
+A new number of days applies to videos uploaded after the change. If you keep files longer
+than 7 days, lengthen the bucket's lifecycle rule too.
+
+**Selling extra storage** is off. To start: **Dashboard → Video storage → Start selling at
+these prices**. See [pricing](PRICING.md#video-storage).
+
 ## Staying at 0 VND
 
 The website and Claude connection use Cloudflare Workers, D1 and static files, which have
 free plans (Workers Free: 100,000 requests a day, 10 ms of CPU per request). Do not upgrade
 to a paid plan unless you decide to. When a free limit is reached, requests fail until it
-resets. File storage (R2, phase 6) may ask for a payment method; check before then.
+resets. File storage (R2) is the exception: it needs a card and charges above its free amounts
+(step 11).
 Google Cloud and FPT.AI bill you for speech above their free allowances, so voices are not
 free to run unless you offer only Piper.
 
@@ -224,6 +265,9 @@ after. If it does not, make any small edit to `README.md` on GitHub to trigger a
 | `"database": false` | Migrations did not run. Check the deploy log. |
 | Claude cannot connect | The address must end in `/mcp`. Open `<your site>/.well-known/oauth-protected-resource/mcp`: it should show JSON. |
 | "This connection request is not recognised" | Remove the connector in Claude and add it again. |
+| "Video upload is not switched on yet" | `R2_BUCKET` is missing from the **build** variables, or you have not built again since adding it. |
+| Deploy fails naming R2 or the bucket | R2 is not turned on, the bucket name differs, or the build's API token lacks **Workers R2 Storage: Edit**. |
+| Transcription "did not answer" again and again | Open the Worker's **Logs** and send Claude the line that starts `speech to text`. |
 | Workflow cannot push | Repository **Settings → Actions → General → Workflow permissions** → allow read and write. |
 
 ## Local development (computer only)
@@ -233,3 +277,6 @@ npm install
 cp .dev.vars.example .dev.vars   # then edit AUTH_PEPPER
 npm run dev
 ```
+
+Workers AI has no local copy: `npm run dev` asks you to sign in to Cloudflare, and video
+upload stays off locally unless you add the R2 binding to `wrangler.jsonc` yourself.

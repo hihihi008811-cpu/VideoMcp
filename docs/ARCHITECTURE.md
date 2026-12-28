@@ -2,15 +2,16 @@
 
 ```
  Phone browser ─┐                        ┌─ D1: accounts, projects, credits, jobs
-                ├─► Cloudflare Worker ───┼─ R2: video, audio, exports   (phase 6)
- Claude ────────┘   website + API        └─ Queues                      (phase 7)
-   (Remote MCP)     + OAuth + /mcp                 │
+                ├─► Cloudflare Worker ───┼─ R2: uploaded videos and key frames
+ Claude ────────┘   website + API        ├─ Workers AI: speech to text
+   (Remote MCP)     + OAuth + /mcp       └─ Queues                      (phase 7)
+                                                   │
                                                    ▼
                                       Render server with FFmpeg and AI models
                                       (separate machine; only under the VPS policy)
 ```
 
-Today the Worker and D1 exist. Nothing else is needed or paid for.
+Today the Worker, D1 and Workers AI are used; R2 once the owner turns it on. No server.
 
 ## Decisions made now
 
@@ -59,12 +60,25 @@ Today the Worker and D1 exist. Nothing else is needed or paid for.
   job removes it and refunds abandoned holds.
 - **Deleted accounts are anonymised**, not removed, so financial records stay intact.
 
+- **The phone does the heavy part of analysis.** It reads the video's facts, cuts the sound
+  into 12 to 20 second chunks at quiet moments, and picks pictures where the scene changes.
+  The Worker only checks and stores, which fits the free plan's 10 ms of CPU.
+- **Uploads pass through the Worker in 8 MB parts** into an R2 multipart upload, so no storage
+  keys or bucket CORS settings are needed. Each part must have its exact length, and the
+  finished file must start like a video. Nothing fetches a URL given by a user.
+- **Downloads use signed links** (`/api/files/…`), good for an hour, made with a key derived
+  from `AUTH_PEPPER`. Deleting or expiry ends them at once.
+- **Transcript: hold, hear, capture.** Credits are held when it starts and taken when every
+  chunk is in; no line is shown before. A chunk takes its place before the model is asked, so
+  chunks sent together cannot exceed what was paid for.
+- **Everything about a video is deleted together** after 7 days, or when the person says so
+  or deletes their account.
+
 ## Planned design (not built)
 
-- **Uploads** go from the website straight to R2 with signed URLs. Claude refers to
-  videos by asset ID; video files do not pass through the chat.
+- Claude refers to videos by asset ID; video files do not pass through the chat.
 - **Rendering**: the render server pulls jobs from a queue. Jobs are typed operations
   (cut, resize, subtitle), turned into FFmpeg argument lists. No shell, no user commands.
-- **Claude is the vision model and writer.** MCP tools can return images, so
-  `video_keyframes` can hand frames to Claude to look at, and Claude writes scripts and
-  storyboards itself. The server then needs no paid language or vision model for these.
+- **Claude is the vision model and writer.** `media_frames` already hands pictures to Claude,
+  and `media_get` the transcript, so Claude writes scripts and storyboards itself. The server
+  needs no paid language or vision model for these.

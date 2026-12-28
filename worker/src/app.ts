@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { FEATURES, type Status } from '../../shared/api';
+import { MAX_CHUNK_TEXT, MAX_FRAME_BYTES, MAX_FRAMES, PART_BYTES } from '../../shared/media';
 import { MCP_PATH } from '../../shared/oauth';
 import type { AppContext } from './env';
 import { renderingEnabled } from './lib/credits';
@@ -10,7 +11,9 @@ import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { creditRoutes } from './routes/credits';
 import { demandRoutes } from './routes/demand';
+import { fileRoutes } from './routes/files';
 import { mcpRoutes } from './routes/mcp';
+import { mediaRoutes } from './routes/media';
 import { connectionRoutes, consentRoutes, oauthRoutes, wellKnownRoutes } from './routes/oauth';
 import { paymentRoutes, webhookRoutes } from './routes/payments';
 import { projectRoutes } from './routes/projects';
@@ -36,14 +39,23 @@ app.use('/api/*', async (c, next) => {
   await next();
 });
 
-app.use(
-  '/api/*',
+// Small requests everywhere, except the three that carry a video's data.
+const limit = (maxSize: number) =>
   bodyLimit({
-    maxSize: 16 * 1024,
+    maxSize,
     onError: () => {
       throw new ApiError(413, 'too_large', 'The request is too large.');
     },
-  }),
+  });
+const small = limit(16 * 1024);
+const DATA_ROUTES = [
+  { path: /^\/api\/media\/[^/]+\/parts\/\d+$/, limit: limit(PART_BYTES) },
+  { path: /^\/api\/media\/[^/]+\/transcript\/parts\/\d+$/, limit: limit(MAX_CHUNK_TEXT) },
+  { path: /^\/api\/media\/[^/]+\/frames$/, limit: limit(MAX_FRAMES * MAX_FRAME_BYTES + 100_000) },
+];
+
+app.use('/api/*', (c, next) =>
+  (DATA_ROUTES.find((route) => route.path.test(c.req.path))?.limit ?? small)(c, next),
 );
 
 app.get('/api/health', async (c) => {
@@ -77,6 +89,8 @@ app.route('/api/connections', connectionRoutes);
 app.route('/api/render-requests', demandRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/voices', voiceRoutes);
+app.route('/api/media', mediaRoutes);
+app.route('/api/files', fileRoutes);
 // Used by Claude, not by this site's pages.
 app.route('/.well-known', wellKnownRoutes);
 app.route('/oauth', oauthRoutes);

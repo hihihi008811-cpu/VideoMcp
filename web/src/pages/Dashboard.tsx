@@ -28,6 +28,9 @@ export function Dashboard({ user }: { user: User }) {
         <Link to="/voice" className="secondary">
           Make a voice
         </Link>
+        <Link to="/videos" className="secondary">
+          Analyse a video
+        </Link>
         {user.role === 'admin' && (
           <>
             <Link to="/admin/payments" className="secondary">
@@ -38,6 +41,9 @@ export function Dashboard({ user }: { user: User }) {
             </Link>
             <Link to="/admin/vps" className="secondary">
               VPS readiness
+            </Link>
+            <Link to="/admin/storage" className="secondary">
+              Video storage
             </Link>
           </>
         )}

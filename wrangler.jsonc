@@ -23,9 +23,16 @@
     }
   ],
 
-  // Hourly cleanup of expired sessions and rate-limit counters.
+  // Speech-to-text for transcripts. The free plan stops at its daily allowance; no charge.
+  "ai": { "binding": "AI" },
+
+  // Video storage. scripts/deploy.mjs puts the R2 bucket here when the R2_BUCKET build
+  // variable is set, so the site still deploys before R2 is turned on.
+  // R2_BINDING
+
+  // Hourly cleanup of expired sessions, rate-limit counters and videos.
   "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true }
 
-  // Added in later phases: R2 bucket (phase 6), Queues (phase 7).
+  // Added in later phases: Queues (phase 7).
 }

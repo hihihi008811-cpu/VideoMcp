@@ -12,6 +12,7 @@ import {
   vpsReport,
 } from '../lib/vps';
 import { requireUser } from '../lib/session';
+import { setAddonsEnabled, storageReport } from '../lib/storagePlans';
 import { adminVoices, setModelsEnabled, syncVoices } from '../lib/voice/catalog';
 
 // To everyone else these routes do not exist.
@@ -102,4 +103,11 @@ adminRoutes.post('/voices/enable', async (c) => {
   const { ids, enabled, accepted } = await readJson(c);
   await setModelsEnabled(c.env.DB, ids, enabled, accepted);
   return c.json(await adminVoices(c.env));
+});
+
+adminRoutes.get('/storage', async (c) => c.json({ report: await storageReport(c.env) }));
+
+adminRoutes.patch('/storage', async (c) => {
+  await setAddonsEnabled(c.env.DB, (await readJson(c)).addonsEnabled);
+  return c.json({ report: await storageReport(c.env) });
 });

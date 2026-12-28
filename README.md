@@ -2,10 +2,10 @@
 
 An AI video studio that Claude controls through Remote MCP.
 
-**Status: phase 5 of 9.** Accounts, projects, the Credit wallet, QR top-ups approved by an
-admin, the Claude connection and the voice generator, with emotion tags, work in tests. Not
-tried with a real paid voice provider. Video analysis, editing and rendering are not
-built yet, and rendering stays off under the
+**Status: phase 6 of 9.** Accounts, projects, the Credit wallet, QR top-ups approved by an
+admin, the Claude connection, the voice generator, video upload, transcripts and key frames
+work in tests. Not tried on real Cloudflare R2 or Workers AI, or with a real paid voice
+provider. Editing and rendering are not built yet, and rendering stays off under the
 [VPS policy](PROJECT_MANIFEST.md#vps-acquisition-policy).
 
 - [Deploy from an Android phone](docs/DEPLOY.md)
@@ -21,7 +21,7 @@ built yet, and rendering stays off under the
 | `npm test` | API, database-rule and password-key tests |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Build the website into `dist/` |
-| `npm run deploy` | Apply migrations and deploy (needs `D1_DATABASE_ID`) |
+| `npm run deploy` | Apply migrations and deploy (needs `D1_DATABASE_ID`; `R2_BUCKET` turns on video upload) |
 
 ## Layout
 
@@ -58,6 +58,12 @@ tests/       Tests over Node's built-in SQLite
 | `/.well-known/oauth-*` · `POST /oauth/register`, `/oauth/token` | Sign-in for Claude |
 | `GET, POST /api/oauth/authorize` | Approval screen |
 | `GET /api/connections` · `DELETE /api/connections/:id` | Connected apps |
+| `GET, POST /api/media` · `GET, DELETE /api/media/:id` | Videos and their results |
+| `PUT /api/media/:id/parts/:n` · `POST /api/media/:id/complete` | Upload in parts |
+| `POST, DELETE /api/media/:id/transcript` · `PUT …/transcript/parts/:n` | Transcript |
+| `POST /api/media/:id/frames` · `POST /api/media/storage` | Key frames, extra storage |
+| `GET /api/files/:id/:file` | Signed download link (no sign-in) |
+| `GET, PATCH /api/admin/storage` | Admin only: storage use and sales |
 | `POST /api/render-requests` | Record render demand (free) |
 | `GET /api/admin/vps` and related | Admin only: VPS readiness |
 
