@@ -2,7 +2,7 @@
 
 ```
  Phone browser ─┐                        ┌─ D1: accounts, projects, credits, jobs
-                ├─► Cloudflare Worker ───┼─ R2: uploaded videos and key frames
+                ├─► Cloudflare Worker ───┼─ B2 or R2: videos and key frames
  Claude ────────┘   website + API        ├─ Workers AI: speech to text
    (Remote MCP)     + OAuth + /mcp       └─ Queues                      (phase 7)
                                                    │
@@ -11,7 +11,8 @@
                                       (separate machine; only under the VPS policy)
 ```
 
-Today the Worker, D1 and Workers AI are used; R2 once the owner turns it on. No server.
+Today the Worker, D1 and Workers AI are used, and a file store once the owner sets one up. No
+server.
 
 ## Decisions made now
 
@@ -63,8 +64,15 @@ Today the Worker, D1 and Workers AI are used; R2 once the owner turns it on. No 
 - **The phone does the heavy part of analysis.** It reads the video's facts, cuts the sound
   into 12 to 20 second chunks at quiet moments, and picks pictures where the scene changes.
   The Worker only checks and stores, which fits the free plan's 10 ms of CPU.
-- **Uploads pass through the Worker in 8 MB parts** into an R2 multipart upload, so no storage
-  keys or bucket CORS settings are needed. Each part must have its exact length, and the
+- **Files are reached through one storage interface** (`worker/src/lib/storage/`): R2 through
+  its binding, or Backblaze B2 through its S3-compatible API, with requests signed in the
+  Worker (no SDK). `STORAGE_PROVIDER` picks the store for new uploads, and `assets.storage`
+  records it for each video. Another S3-compatible store needs one more entry here.
+- **B2 deletes every version.** A plain S3 delete only hides a B2 file, so the adapter lists
+  the versions and removes each. Calls to B2 count against the free plan's 50 outside calls a
+  run, so the hourly job takes 10 expired B2 videos at a time.
+- **Uploads pass through the Worker in 8 MB parts** into a multipart upload, so the browser
+  never gets storage keys and the bucket needs no CORS settings. Each part must have its exact length, and the
   finished file must start like a video. Nothing fetches a URL given by a user.
 - **Downloads use signed links** (`/api/files/…`), good for an hour, made with a key derived
   from `AUTH_PEPPER`. Deleting or expiry ends them at once.

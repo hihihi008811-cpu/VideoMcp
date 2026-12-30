@@ -8,6 +8,7 @@ import { grantPurchased } from '../worker/src/lib/credits';
 import { grantToken, verifyAccessToken } from '../worker/src/lib/oauth';
 import { syncVoices } from '../worker/src/lib/voice/catalog';
 import { createTestDb } from './d1';
+import { B2_ENV, fakeB2 } from './fake-b2';
 import { fakeProviders } from './voice-fixtures';
 
 const ORIGIN = 'https://videomcp.test';
@@ -377,4 +378,34 @@ test('denying sends Claude an error and creates nothing', async () => {
   });
   assert.equal(new URL(done.data.redirectTo).searchParams.get('error'), 'access_denied');
   assert.equal(t.sqlite.prepare('SELECT COUNT(*) AS n FROM oauth_codes').get()!.n, 0);
+});
+
+test('Claude gets the key frames of a video kept in Backblaze B2', async () => {
+  const b2 = fakeB2();
+  const restore = b2.install();
+  try {
+    const t = await setup(B2_ENV);
+    const at = Math.floor(Date.now() / 1000);
+    t.sqlite
+      .prepare(
+        `INSERT INTO assets (id, user_id, kind, r2_key, filename, content_type, size_bytes,
+           duration_ms, width, height, status, created_at, expires_at, storage)
+         VALUES ('v1', ?1, 'video', 'media/x/v1/video', 'a.mp4', 'video/mp4', 10, 5000, 1, 1,
+           'ready', ?2, ?2 + 3600, 'b2')`,
+      )
+      .run(t.userId, at);
+    t.sqlite.exec(`INSERT INTO media_frames (asset_id, idx, at_ms, size_bytes) VALUES ('v1', 0, 1000, 4)`);
+    b2.add(`media/${t.userId}/v1/frame-0.jpg`, Buffer.from([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg');
+
+    const { client } = await connect(t);
+    const seen = (await client.callTool({ name: 'media_frames', arguments: { media_id: 'v1' } })) as any;
+    const picture = seen.content.find((item: any) => item.type === 'image');
+    assert.equal(picture.data, '/9j/4A==');
+    assert.equal(picture.mimeType, 'image/jpeg');
+    const status = (await client.callTool({ name: 'service_status', arguments: {} })) as any;
+    assert.match(status.content[0].text, /"videoUploadSwitchedOn":\s*true/);
+    assert.ok(!JSON.stringify([seen, status]).includes(B2_ENV.B2_KEY_ID));
+  } finally {
+    restore();
+  }
 });

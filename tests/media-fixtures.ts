@@ -5,7 +5,8 @@ const read = async (value: unknown) =>
 
 export function fakeBucket() {
   const objects = new Map<string, Uint8Array>();
-  const uploads = new Map<string, { key: string; parts: Map<number, Uint8Array> }>();
+  const types = new Map<string, string>();
+  const uploads = new Map<string, { key: string; type?: string; parts: Map<number, Uint8Array> }>();
   const failures = { put: false };
 
   const upload = (uploadId: string) => {
@@ -15,9 +16,9 @@ export function fakeBucket() {
   };
 
   const bucket = {
-    async createMultipartUpload(key: string) {
+    async createMultipartUpload(key: string, options?: { httpMetadata?: { contentType?: string } }) {
       const uploadId = crypto.randomUUID();
-      uploads.set(uploadId, { key, parts: new Map() });
+      uploads.set(uploadId, { key, type: options?.httpMetadata?.contentType, parts: new Map() });
       return { uploadId };
     },
     resumeMultipartUpload(_key: string, uploadId: string) {
@@ -31,6 +32,7 @@ export function fakeBucket() {
           const target = upload(uploadId);
           const whole = Buffer.concat(parts.map((part) => target.parts.get(part.partNumber)!));
           objects.set(target.key, new Uint8Array(whole));
+          if (target.type) types.set(target.key, target.type);
           uploads.delete(uploadId);
           return { key: target.key, size: whole.length };
         },
@@ -47,13 +49,15 @@ export function fakeBucket() {
       return {
         key,
         size: data.length,
+        httpMetadata: { contentType: types.get(key) },
         body: new Blob([slice]).stream(),
         arrayBuffer: async () => slice.slice().buffer,
       };
     },
-    async put(key: string, value: unknown) {
+    async put(key: string, value: unknown, options?: { httpMetadata?: { contentType?: string } }) {
       if (failures.put) throw new Error('R2 is down');
       objects.set(key, await read(value));
+      if (options?.httpMetadata?.contentType) types.set(key, options.httpMetadata.contentType);
     },
     async delete(keys: string | string[]) {
       for (const key of [keys].flat()) objects.delete(key);

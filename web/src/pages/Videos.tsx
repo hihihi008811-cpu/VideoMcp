@@ -59,8 +59,7 @@ export function Videos({ user }: { user: User }) {
               <p>Video upload is not switched on yet.</p>
               {user.role === 'admin' && (
                 <p className="muted small">
-                  Turn on R2 in Cloudflare, create a bucket, then set the R2_BUCKET build variable.
-                  The steps are in docs/DEPLOY.md.
+                  Admin → Video storage shows what is missing. The steps are in docs/DEPLOY.md.
                 </p>
               )}
             </div>

@@ -4,8 +4,8 @@ An AI video studio that Claude controls through Remote MCP.
 
 **Status: phase 6 of 9.** Accounts, projects, the Credit wallet, QR top-ups approved by an
 admin, the Claude connection, the voice generator, video upload, transcripts and key frames
-work in tests. Not tried on real Cloudflare R2 or Workers AI, or with a real paid voice
-provider. Editing and rendering are not built yet, and rendering stays off under the
+work in tests. Videos are kept in Backblaze B2 or Cloudflare R2. Not yet tried against a
+real file store or Workers AI, or with a real paid voice provider. Editing and rendering are not built yet, and rendering stays off under the
 [VPS policy](PROJECT_MANIFEST.md#vps-acquisition-policy).
 
 - [Deploy from an Android phone](docs/DEPLOY.md)
@@ -21,7 +21,7 @@ provider. Editing and rendering are not built yet, and rendering stays off under
 | `npm test` | API, database-rule and password-key tests |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Build the website into `dist/` |
-| `npm run deploy` | Apply migrations and deploy (needs `D1_DATABASE_ID`; `R2_BUCKET` turns on video upload) |
+| `npm run deploy` | Apply migrations and deploy (needs `D1_DATABASE_ID`; video storage: [DEPLOY.md](docs/DEPLOY.md), step 11) |
 
 ## Layout
 
@@ -64,6 +64,7 @@ tests/       Tests over Node's built-in SQLite
 | `POST /api/media/:id/frames` · `POST /api/media/storage` | Key frames, extra storage |
 | `GET /api/files/:id/:file` | Signed download link (no sign-in) |
 | `GET, PATCH /api/admin/storage` | Admin only: storage use and sales |
+| `POST /api/admin/storage/test` | Admin only: try the real file store |
 | `POST /api/render-requests` | Record render demand (free) |
 | `GET /api/admin/vps` and related | Admin only: VPS readiness |
 

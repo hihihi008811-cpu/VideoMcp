@@ -15,6 +15,7 @@ import {
   uploadPart,
 } from '../lib/media';
 import { signedIn } from '../lib/session';
+import { storageReady } from '../lib/storage';
 import { buyStorage } from '../lib/storagePlans';
 
 export const mediaRoutes = new Hono<AppContext>();
@@ -24,7 +25,7 @@ mediaRoutes.use('*', signedIn('media', 200));
 mediaRoutes.get('/', async (c) => {
   const userId = c.get('user').id;
   const list: MediaList = {
-    storageReady: Boolean(c.env.MEDIA),
+    storageReady: storageReady(c.env),
     transcriptionReady: Boolean(c.env.AI),
     media: await listMedia(c.env.DB, userId),
     storage: await storageOf(c.env.DB, userId),

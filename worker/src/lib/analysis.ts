@@ -22,12 +22,12 @@ import {
   findAsset,
   frameKey,
   readyAsset,
-  requireBucket,
   setting,
   storageOf,
   type Asset,
 } from './media';
 import { rateLimit } from './rateLimit';
+import { requireStorage } from './storage';
 
 export const SPEECH_MODEL = '@cf/openai/whisper-large-v3-turbo';
 /** A transcript with no progress for this long is given up and refunded. */
@@ -357,9 +357,10 @@ export async function saveFrames(
   assetId: string,
   form: FormData,
 ): Promise<void> {
-  const bucket = requireBucket(env);
   const db = env.DB;
   const asset = await readyAsset(db, userId, assetId);
+  // Pictures are kept in the same store as their video.
+  const storage = requireStorage(env, asset.provider);
   const invalid = () => new ApiError(400, 'invalid_frames', 'The pictures could not be read.');
 
   let times: unknown;
@@ -413,9 +414,7 @@ export async function saveFrames(
   const keys = pictures.map((_, index) => frameKey(userId, assetId, index));
   try {
     await Promise.all(
-      pictures.map((picture, index) =>
-        bucket.put(keys[index]!, picture, { httpMetadata: { contentType: 'image/jpeg' } }),
-      ),
+      pictures.map((picture, index) => storage.put(keys[index]!, picture, 'image/jpeg')),
     );
     await db.batch(
       pictures.map((picture, index) =>
@@ -427,7 +426,7 @@ export async function saveFrames(
       ),
     );
   } catch (error) {
-    await bucket.delete(keys).catch(() => {});
+    await storage.delete(keys).catch(() => {});
     await db.prepare('UPDATE assets SET extra_bytes = 0 WHERE id = ?').bind(assetId).run();
     throw error;
   }

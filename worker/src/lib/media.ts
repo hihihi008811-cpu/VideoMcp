@@ -1,5 +1,6 @@
-// Uploaded videos: storage limits, multipart upload to R2, signed download links and
-// deletion. Every file key is made here from the owner's and the video's id.
+// Uploaded videos: storage limits, multipart upload, signed download links and deletion.
+// Every file key is made here from the owner's and the video's id. Files are reached only
+// through ./storage, and each video remembers which store holds it.
 
 import {
   looksLikeVideo,
@@ -24,18 +25,18 @@ import { constantTimeEqual, hmac } from './crypto';
 import { ApiError, now } from './http';
 import { requirePepper } from './password';
 import { rateLimit } from './rateLimit';
+import {
+  configuredProviders,
+  requireStorage,
+  storageFor,
+  uploadStorage,
+  type ObjectStorage,
+} from './storage';
 
 const DAY = 86_400;
 const LINK_SECONDS = 60 * 60;
 /** An upload that is not finished by then is thrown away. */
 const UPLOAD_SECONDS = DAY;
-
-export function requireBucket(env: Env): R2Bucket {
-  if (!env.MEDIA) {
-    throw new ApiError(503, 'storage_off', 'The site owner has not turned on video storage yet.');
-  }
-  return env.MEDIA;
-}
 
 export async function setting(db: D1Database, key: string): Promise<number> {
   const row = await db
@@ -55,15 +56,18 @@ export const frameKey = (userId: string, assetId: string, index: number) =>
 export interface Asset extends MediaInfo {
   key: string;
   uploadId: string | null;
+  /** The store that holds this video's files. */
+  provider: string;
 }
 
 const COLUMNS = `a.id, a.filename, a.content_type AS contentType, a.size_bytes AS sizeBytes,
   a.duration_ms AS durationMs, a.width, a.height, a.status, a.created_at AS createdAt,
-  a.expires_at AS expiresAt, a.r2_key AS key, a.upload_id AS uploadId,
+  a.expires_at AS expiresAt, a.r2_key AS key, a.upload_id AS uploadId, a.storage AS provider,
   (SELECT status FROM transcripts t WHERE t.asset_id = a.id) AS transcript,
   (SELECT COUNT(*) FROM media_frames f WHERE f.asset_id = a.id) AS frames`;
 
-const publicInfo = ({ key: _key, uploadId: _uploadId, ...info }: Asset): MediaInfo => info;
+const publicInfo = ({ key: _key, uploadId: _uploadId, provider: _provider, ...info }: Asset): MediaInfo =>
+  info;
 
 /** The video if it is this person's and still here; otherwise it does not exist. */
 export async function findAsset(db: D1Database, userId: string, id: string): Promise<Asset> {
@@ -186,7 +190,7 @@ const whole = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
 export async function createUpload(env: Env, userId: string, input: Record<string, unknown>) {
-  const bucket = requireBucket(env);
+  const { provider, storage } = uploadStorage(env);
   const type = videoType(input.type, input.filename);
   if (!type) throw new ApiError(400, 'unsupported_type', 'Choose an MP4, MOV or WebM video.');
   const { size, durationMs, width, height } = input;
@@ -211,8 +215,8 @@ export async function createUpload(env: Env, userId: string, input: Record<strin
   // The limits sit inside the insert, so parallel uploads cannot pass them together.
   const row = await env.DB.prepare(
     `INSERT INTO assets (id, user_id, kind, r2_key, filename, content_type, size_bytes,
-       duration_ms, width, height, status, rights_confirmed_at, created_at, expires_at)
-     SELECT ?1, ?2, 'video', ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?10, ?10 + ?11
+       duration_ms, width, height, status, rights_confirmed_at, created_at, expires_at, storage)
+     SELECT ?1, ?2, 'video', ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?10, ?10 + ?11, ?13
      WHERE (SELECT COALESCE(SUM(size_bytes + extra_bytes), 0) FROM assets WHERE user_id = ?2) + ?6
          <= (SELECT value FROM app_settings WHERE key = 'storage_free_bytes')
           + (SELECT COALESCE(SUM(bytes), 0) FROM storage_purchases
@@ -222,11 +226,14 @@ export async function createUpload(env: Env, userId: string, input: Record<strin
        AND (SELECT COUNT(*) FROM assets WHERE user_id = ?2) < ?12
      RETURNING id`,
   )
-    .bind(id, userId, key, filename, type, size, durationMs, width, height, created, UPLOAD_SECONDS, MAX_VIDEOS)
+    .bind(
+      id, userId, key, filename, type, size, durationMs, width, height, created, UPLOAD_SECONDS,
+      MAX_VIDEOS, provider,
+    )
     .first();
   if (!row) {
-    const storage = await storageOf(env.DB, userId);
-    if (storage.usedBytes + size > storage.quotaBytes) {
+    const usage = await storageOf(env.DB, userId);
+    if (usage.usedBytes + size > usage.quotaBytes) {
       throw new ApiError(409, 'storage_full', 'Your storage is full. Delete a video first.');
     }
     const kept = await env.DB.prepare('SELECT COUNT(*) AS n FROM assets WHERE user_id = ?')
@@ -238,10 +245,8 @@ export async function createUpload(env: Env, userId: string, input: Record<strin
     throw new ApiError(409, 'studio_full', 'The studio is out of storage for now. Try again later.');
   }
   try {
-    const upload = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: type } });
-    await env.DB.prepare('UPDATE assets SET upload_id = ? WHERE id = ?')
-      .bind(upload.uploadId, id)
-      .run();
+    const uploadId = await storage.createMultipart(key, type);
+    await env.DB.prepare('UPDATE assets SET upload_id = ? WHERE id = ?').bind(uploadId, id).run();
   } catch (error) {
     await env.DB.prepare('DELETE FROM assets WHERE id = ?').bind(id).run();
     throw error;
@@ -256,8 +261,8 @@ export async function uploadPart(
   number: number,
   request: Request,
 ): Promise<void> {
-  const bucket = requireBucket(env);
   const asset = await findAsset(env.DB, userId, assetId);
+  const storage = requireStorage(env, asset.provider);
   if (asset.status !== 'pending' || !asset.uploadId) {
     throw new ApiError(409, 'already_uploaded', 'This video is already uploaded.');
   }
@@ -265,14 +270,11 @@ export async function uploadPart(
     throw new ApiError(400, 'bad_part', 'That part does not belong to this video.');
   }
   // Exact lengths mean the parts can never add up to more than the size that was allowed.
-  if (
-    Number(request.headers.get('content-length')) !== partLength(asset.sizeBytes, number) ||
-    !request.body
-  ) {
+  const length = partLength(asset.sizeBytes, number);
+  if (Number(request.headers.get('content-length')) !== length || !request.body) {
     throw new ApiError(400, 'bad_part', 'That part has the wrong size. Start the upload again.');
   }
-  const upload = bucket.resumeMultipartUpload(asset.key, asset.uploadId);
-  const part = await upload.uploadPart(number, request.body);
+  const part = await storage.uploadPart(asset.key, asset.uploadId, number, request.body, length);
   await env.DB.prepare(
     `INSERT INTO upload_parts (asset_id, part_number, etag) VALUES (?1, ?2, ?3)
      ON CONFLICT (asset_id, part_number) DO UPDATE SET etag = excluded.etag`,
@@ -283,9 +285,9 @@ export async function uploadPart(
 
 /** Joins the parts, checks the file really is a video, and starts its 7 days. */
 export async function completeUpload(env: Env, userId: string, assetId: string) {
-  const bucket = requireBucket(env);
   const asset = await findAsset(env.DB, userId, assetId);
   if (asset.status === 'ready') return publicInfo(asset);
+  const storage = requireStorage(env, asset.provider);
 
   const { results } = await env.DB.prepare(
     'SELECT part_number AS partNumber, etag FROM upload_parts WHERE asset_id = ? ORDER BY part_number',
@@ -296,13 +298,13 @@ export async function completeUpload(env: Env, userId: string, assetId: string) 
     throw new ApiError(409, 'incomplete', 'Some parts are still missing. Upload them first.');
   }
   try {
-    await bucket.resumeMultipartUpload(asset.key, asset.uploadId).complete(results);
+    await storage.completeMultipart(asset.key, asset.uploadId, results);
   } catch (error) {
     // A repeat of a call whose answer was lost: the file is already whole.
     console.error('complete upload', error);
   }
 
-  const head = await bucket.get(asset.key, { range: { offset: 0, length: 16 } });
+  const head = await storage.get(asset.key, { offset: 0, length: 16 });
   // No file yet: keep the parts so that the same call can be tried again.
   if (!head) throw new ApiError(502, 'upload_failed', 'The upload could not be finished. Try again.');
   const valid =
@@ -329,19 +331,30 @@ export async function completeUpload(env: Env, userId: string, assetId: string) 
 
 // --- Deleting ------------------------------------------------------------------
 
+/**
+ * Unfinished B2 uploads cancelled one by one in a run, to stay inside the call limit; the
+ * cleanup sweep cancels any others.
+ */
+const MOST_B2_ABORTS = 25;
+
 interface Doomed {
   id: string;
   userId: string;
   key: string;
   status: string;
   uploadId: string | null;
+  provider: string;
 }
 
 /** Removes videos with their files and results, and refunds work still in progress. */
 export async function erase(env: Env, assets: Doomed[]): Promise<void> {
   if (!assets.length) return;
   const db = env.DB;
-  const keys: string[] = [];
+  // The rows are the only list of the files: without their store, both have to stay.
+  const stores = new Map<string, { storage: ObjectStorage; keys: string[] }>();
+  for (const { provider } of assets) {
+    if (!stores.has(provider)) stores.set(provider, { storage: requireStorage(env, provider), keys: [] });
+  }
   // One query for all of them: a Worker may only make so many calls.
   const { results: held } = await db
     .prepare(
@@ -358,12 +371,16 @@ export async function erase(env: Env, assets: Doomed[]): Promise<void> {
       if (!(error instanceof ApiError)) throw error;
     });
   }
+  let aborts = 0;
   for (const asset of assets) {
-    if (asset.status === 'pending' && asset.uploadId && env.MEDIA) {
-      // An upload that R2 already dropped or finished cannot be aborted; that is fine.
-      await env.MEDIA.resumeMultipartUpload(asset.key, asset.uploadId)
-        .abort()
-        .catch(() => {});
+    const { storage, keys } = stores.get(asset.provider)!;
+    if (
+      asset.status === 'pending' &&
+      asset.uploadId &&
+      (asset.provider !== 'b2' || aborts++ < MOST_B2_ABORTS)
+    ) {
+      // An upload that the store already dropped or finished cannot be aborted; that is fine.
+      await storage.abortMultipart(asset.key, asset.uploadId).catch(() => {});
     }
     keys.push(asset.key);
     // Every name a frame can have, so that a save that was cut short leaves nothing.
@@ -371,14 +388,13 @@ export async function erase(env: Env, assets: Doomed[]): Promise<void> {
       keys.push(frameKey(asset.userId, asset.id, index));
     }
   }
-  if (env.MEDIA) {
-    for (let at = 0; at < keys.length; at += 1000) await env.MEDIA.delete(keys.slice(at, at + 1000));
-  }
+  for (const { storage, keys } of stores.values()) await storage.delete(keys);
   // The other rows about each video go with it (ON DELETE CASCADE).
   await db.batch(assets.map((asset) => db.prepare('DELETE FROM assets WHERE id = ?').bind(asset.id)));
 }
 
-const DOOMED = `SELECT id, user_id AS userId, r2_key AS key, status, upload_id AS uploadId FROM assets`;
+const DOOMED = `SELECT id, user_id AS userId, r2_key AS key, status, upload_id AS uploadId,
+  storage AS provider FROM assets`;
 
 export async function deleteMedia(env: Env, userId: string, id: string): Promise<void> {
   const asset = await env.DB.prepare(`${DOOMED} WHERE id = ? AND user_id = ?`)
@@ -394,14 +410,33 @@ export async function eraseUserMedia(env: Env, userId: string): Promise<void> {
   await erase(env, results);
 }
 
-/** Videos past their keeping time. A few per hour stays inside a Worker's call limit. */
-export async function eraseExpired(env: Env, limit = 60): Promise<void> {
-  // Without the bucket the files cannot be removed, so the rows stay as the list of them.
-  if (!env.MEDIA) return;
-  const { results } = await env.DB.prepare(`${DOOMED} WHERE expires_at <= ? LIMIT ?`)
-    .bind(now(), limit)
-    .all<Doomed>();
-  await erase(env, results);
+/**
+ * Videos past their keeping time, a few per hour. Each store is done on its own, so that
+ * one that is down does not stop the other. Calls to B2 leave Cloudflare, where a run may
+ * make only 50; hence the smaller batch.
+ */
+export async function eraseExpired(env: Env, limit?: number): Promise<void> {
+  // Without its store a video's files cannot be removed, so its row stays.
+  for (const provider of configuredProviders(env)) {
+    const { results } = await env.DB.prepare(
+      `${DOOMED} WHERE expires_at <= ? AND storage = ? ORDER BY expires_at LIMIT ?`,
+    )
+      .bind(now(), provider, limit ?? (provider === 'b2' ? 10 : 60))
+      .all<Doomed>();
+    // One B2 video at a time, so that a file B2 refuses to delete does not hold back the rest.
+    const batches = provider === 'b2' ? results.map((asset) => [asset]) : [results];
+    for (const batch of batches) {
+      await erase(env, batch).catch((error) => console.error('expired videos', provider, error));
+    }
+  }
+}
+
+/**
+ * B2 keeps the parts of uploads that never finished until told to drop them. After two days
+ * an upload has no video left to belong to: unfinished ones are deleted after one.
+ */
+export async function sweepUploads(env: Env): Promise<void> {
+  await storageFor(env, 'b2')?.abortUnfinished('media/', now() - 2 * UPLOAD_SECONDS);
 }
 
 // --- Download links ------------------------------------------------------------
@@ -437,7 +472,6 @@ export async function serveFile(
   request: { assetId: string; file: string; expires: string; signature: string; range?: string; download: boolean },
 ): Promise<Response> {
   const gone = () => new ApiError(404, 'link_expired', 'This link no longer works. Open the video again.');
-  const bucket = requireBucket(env);
   const { assetId, file } = request;
   const expires = Number(request.expires);
   if (!Number.isInteger(expires) || expires <= now()) throw gone();
@@ -446,12 +480,14 @@ export async function serveFile(
   }
   // A deleted or expired video ends its links at once.
   const asset = await env.DB.prepare(
-    `SELECT user_id AS userId, r2_key AS key, content_type AS type, size_bytes AS size, filename
+    `SELECT user_id AS userId, r2_key AS key, content_type AS type, size_bytes AS size, filename,
+       storage AS provider
      FROM assets WHERE id = ? AND status = 'ready' AND expires_at > ?`,
   )
     .bind(assetId, now())
-    .first<{ userId: string; key: string; type: string; size: number; filename: string }>();
+    .first<{ userId: string; key: string; type: string; size: number; filename: string; provider: string }>();
   if (!asset) throw gone();
+  const storage = requireStorage(env, asset.provider);
 
   let { key, type, size, filename } = asset;
   const index = /^frame-(\d{1,2})$/.exec(file)?.[1];
@@ -473,9 +509,9 @@ export async function serveFile(
   }
 
   const range = byteRange(request.range, size);
-  const object = await bucket.get(
+  const object = await storage.get(
     key,
-    range ? { range: { offset: range.start, length: range.end - range.start + 1 } } : undefined,
+    range ? { offset: range.start, length: range.end - range.start + 1 } : undefined,
   );
   if (!object) throw gone();
   const headers = new Headers({

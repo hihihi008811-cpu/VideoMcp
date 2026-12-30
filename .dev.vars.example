@@ -26,6 +26,15 @@ SEPAY_ACCOUNT=
 SEPAY_BANK=
 SEPAY_ACCOUNT_NAME=
 
+# Video storage. Leave STORAGE_PROVIDER empty for R2. For Backblaze B2 set it to "b2" and
+# fill in the five B2 values. In production add all six as Worker Secrets. Never commit them.
+STORAGE_PROVIDER=
+B2_ENDPOINT=
+B2_REGION=
+B2_BUCKET=
+B2_KEY_ID=
+B2_APPLICATION_KEY=
+
 # Build variables (Cloudflare build settings, not Worker secrets):
 # D1_DATABASE_ID=
 # Set after turning R2 on and creating the bucket. See docs/DEPLOY.md.

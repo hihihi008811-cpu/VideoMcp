@@ -23,6 +23,14 @@ export interface Env {
   GEMINI_API_KEY?: string;
   /** R2 bucket for uploaded videos. Absent until the owner turns R2 on. */
   MEDIA?: R2Bucket;
+  /** Where new uploads go: "b2", or "r2" (also when unset). */
+  STORAGE_PROVIDER?: string;
+  /** Backblaze B2, through its S3-compatible API. Secrets of the Worker, never in the code. */
+  B2_ENDPOINT?: string;
+  B2_REGION?: string;
+  B2_BUCKET?: string;
+  B2_KEY_ID?: string;
+  B2_APPLICATION_KEY?: string;
   /** Workers AI, used for speech-to-text. */
   AI?: { run(model: string, inputs: Record<string, unknown>): Promise<unknown> };
 }

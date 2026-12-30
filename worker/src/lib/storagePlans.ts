@@ -6,6 +6,7 @@ import type { Env } from '../env';
 import { capture, release, reserve } from './credits';
 import { ApiError, now } from './http';
 import { setting } from './media';
+import { chosenProvider, storageProblems, storageReady } from './storage';
 
 export async function buyStorage(
   env: Env,
@@ -17,7 +18,7 @@ export async function buyStorage(
   if (typeof requestId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(requestId)) {
     throw new ApiError(400, 'invalid_request', 'Reload the page and try again.');
   }
-  if (!env.MEDIA || !(await setting(db, 'storage_addons_enabled'))) {
+  if (!storageReady(env) || !(await setting(db, 'storage_addons_enabled'))) {
     throw new ApiError(409, 'addons_off', 'Extra storage is not on sale.');
   }
   const plan = await db
@@ -81,7 +82,14 @@ export async function storageReport(env: Env): Promise<StorageReport> {
     'SELECT id, label, bytes, credits, days FROM storage_plans WHERE active = 1 ORDER BY position',
   ).all<StoragePlan>();
   const { addons, ...totals } = row!;
-  return { storageReady: Boolean(env.MEDIA), ...totals, addonsEnabled: Boolean(addons), plans: results };
+  return {
+    storageReady: storageReady(env),
+    provider: chosenProvider(env),
+    problems: storageProblems(env),
+    ...totals,
+    addonsEnabled: Boolean(addons),
+    plans: results,
+  };
 }
 
 export async function setAddonsEnabled(db: D1Database, enabled: unknown): Promise<void> {

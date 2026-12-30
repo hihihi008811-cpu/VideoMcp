@@ -12,6 +12,8 @@ import {
   vpsReport,
 } from '../lib/vps';
 import { requireUser } from '../lib/session';
+import { rateLimit } from '../lib/rateLimit';
+import { testStorage } from '../lib/storage/selftest';
 import { setAddonsEnabled, storageReport } from '../lib/storagePlans';
 import { adminVoices, setModelsEnabled, syncVoices } from '../lib/voice/catalog';
 
@@ -106,6 +108,12 @@ adminRoutes.post('/voices/enable', async (c) => {
 });
 
 adminRoutes.get('/storage', async (c) => c.json({ report: await storageReport(c.env) }));
+
+// Talks to the real store with the Worker's own secrets.
+adminRoutes.post('/storage/test', async (c) => {
+  await rateLimit(c.env.DB, 'storage-test', 6, 3600);
+  return c.json({ checks: await testStorage(c.env) });
+});
 
 adminRoutes.patch('/storage', async (c) => {
   await setAddonsEnabled(c.env.DB, (await readJson(c)).addonsEnabled);

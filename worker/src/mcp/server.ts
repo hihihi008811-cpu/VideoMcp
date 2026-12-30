@@ -19,11 +19,11 @@ import {
   framesOf,
   listMedia,
   readyAsset,
-  requireBucket,
   transcriptOf,
 } from '../lib/media';
 import { createProject, listProjects } from '../lib/projects';
 import { rateLimit } from '../lib/rateLimit';
+import { requireStorage, storageReady } from '../lib/storage';
 import { findVoice, searchVoices, voiceFacets } from '../lib/voice/catalog';
 import { generate, quote } from '../lib/voice/speech';
 
@@ -92,7 +92,7 @@ export function buildServer({ env, userId, origin }: ToolContext): McpServer {
           (feature) => feature.label,
         ),
         renderingEnabled: await renderingEnabled(db),
-        videoUploadSwitchedOn: Boolean(env.MEDIA),
+        videoUploadSwitchedOn: storageReady(env),
         website: origin,
       })),
   );
@@ -300,12 +300,12 @@ export function buildServer({ env, userId, origin }: ToolContext): McpServer {
             }),
           ];
         }
-        const bucket = requireBucket(env);
+        const storage = requireStorage(env, video.provider);
         const all = await framesOf(db, video.id);
         const some = all.slice(from, from + FRAMES_PER_CALL);
         const pictures: Content[] = [];
         for (const frame of some) {
-          const object = await bucket.get(frameKey(userId, video.id, frame.idx));
+          const object = await storage.get(frameKey(userId, video.id, frame.idx));
           if (!object) continue;
           pictures.push(
             { type: 'text', text: `At ${clock(frame.atMs / 1000)}:` },

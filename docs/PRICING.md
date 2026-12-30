@@ -55,7 +55,9 @@ pays about 450 to 640 VND for the 720p version.
 ## Video storage
 
 Every account keeps up to **1 GB** (and 50 videos) free. Files are deleted **7 days** after
-upload. The whole site stops at **9 GB**, inside R2's free 10 GB.
+upload. The whole site stops at **9 GB**, inside the free 10 GB of Backblaze B2 or R2. Above
+that, B2 costs less than half of the R2 figures below (USD 6.95 per TB a month, checked 29
+December 2026).
 
 Extra storage, **proposed and switched off** until the owner turns it on. Paid with Purchased
 Credits only:
@@ -66,7 +68,7 @@ Credits only:
 | 3 GB more for 30 days | 400 | ~2,860 | ~1,460 |
 
 At most half of the site's total (4.5 GB) can be sold, so free users keep the other half. To
-sell more, raise `storage_total_bytes`; above 10 GB Cloudflare charges the owner's card.
+sell more, raise `storage_total_bytes`; above 10 GB the storage provider charges the owner.
 Change prices in the `storage_plans` table.
 
 ## What free use can cost you

@@ -1,12 +1,13 @@
 # Project manifest
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 
 ## Current phase
 
-Phase 6 (video upload and analysis) is written and passes its tests. **Not deployed yet, and
-never run against real Cloudflare R2 or Workers AI.** The owner must turn R2 on
-([DEPLOY.md](docs/DEPLOY.md), step 11); until then the site runs with upload switched off.
+Phase 6 (video upload and analysis) is deployed. R2 was never turned on, so no video was
+stored. **Storage is moving to Backblaze B2: written and passing mock tests, not yet run
+against real B2.** It counts as done only after the owner's storage test passes
+([DEPLOY.md](docs/DEPLOY.md), step 11a).
 
 Phases 1 to 5, manual QR payments and emotion tags are in the repository. Phase 5 was deployed
 by the owner on 2026-12-26.
@@ -21,6 +22,24 @@ Our own choices, for the owner to confirm: 1 GB and 50 videos free per person; 9
 whole site; add-ons of 1 GB for 150 Credits and 3 GB for 400 Credits, each 30 days,
 **switched off**; 45 minutes of transcription a day per person; key frames free because the
 phone makes them (the 2 Credits a minute in the price table stays for a future server).
+
+## Storage: Backblaze B2
+
+Owner, 2026-12-29: B2 is the main store, through its S3-compatible API; keep a storage
+adapter and the R2 code; do not copy R2 files; Gcore CDN is not part of this step.
+
+- `worker/src/lib/storage/` (`r2.ts`, `b2.ts`, `sigv4.ts`, `selftest.ts`), `migrations/0012`.
+- Download links are still the site's own signed `/api/files` links. No B2 presigned URL is
+  used.
+- Checks: 153 automated tests, of which the B2 ones use an in-memory stand-in that checks each
+  signature; the signing also matches AWS's published examples. A phone-sized browser run used
+  the stand-in. A separate agent reviewed the change; fixed: a large expiry batch could list
+  the whole bucket, and one file that could not be deleted held back the others.
+- **Not verified:** real B2; CPU time on real Workers; a video near 300 MB.
+- **Limits:** a row records `b2`, not the bucket, so `B2_BUCKET` must not change while videos
+  are stored. With a video's store not configured, deleting it (and its owner's account) is
+  refused, so that no file is left without a record. This also applies to R2 now. The cleanup
+  takes 10 B2 videos an hour.
 
 ## VPS acquisition policy
 
@@ -138,7 +157,7 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
 | 8 | Director workflow and confirmation step |
 | 9 | Security review, general admin tools, end-to-end tests, final docs |
 
-R2 needs a payment card. It stays free below 10 GB; the site stops at 9 GB (rule 7).
+B2 and R2 stay free below 10 GB; the site stops at 9 GB (rule 7). R2 needs a payment card.
 
 ## Dependencies
 
@@ -147,7 +166,7 @@ Development: `typescript`, `esbuild`, `tsx`, `wrangler`, `@cloudflare/workers-ty
 `@modelcontextprotocol/client`, `@types/*`. Loaded by the browser for Piper only:
 onnxruntime-web 1.18.0 (cdnjs), `@diffusionstudio/piper-wasm` 1.0.0 (jsDelivr), models from
 Hugging Face. Services: GitHub, Cloudflare Workers, D1 and Workers AI, a bank account;
-optionally Cloudflare R2, Google Cloud Text-to-Speech, Gemini and FPT.AI.
+optionally Backblaze B2 or Cloudflare R2, Google Cloud Text-to-Speech, Gemini and FPT.AI.
 
 ## Known issues and open decisions
 

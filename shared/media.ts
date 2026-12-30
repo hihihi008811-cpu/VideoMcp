@@ -93,8 +93,20 @@ export interface Storage {
   plans: StoragePlan[];
 }
 
+/** One step of the admin's storage test. */
+export interface StorageCheck {
+  name: string;
+  ok: boolean;
+  /** Why it failed, or nothing. */
+  detail: string;
+}
+
 export interface StorageReport {
   storageReady: boolean;
+  /** Where new uploads go; null when STORAGE_PROVIDER holds an unknown name. */
+  provider: 'r2' | 'b2' | null;
+  /** What keeps that store from working: setting names, never their values. */
+  problems: string[];
   videos: number;
   usedBytes: number;
   totalBytes: number;

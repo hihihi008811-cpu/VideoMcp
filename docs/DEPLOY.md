@@ -201,7 +201,54 @@ choose and pay for the server yourself.
 
 ## 11. Video upload, transcripts and key frames
 
-Until you do this, the site works and the **Videos** tab says upload is not switched on.
+Until a file store is set up, the site works and the **Videos** tab says upload is not
+switched on. Use **Backblaze B2** (11a) or **Cloudflare R2** (11b).
+
+Transcripts need no setup with either one.
+
+### 11a. Backblaze B2
+
+On 29 December 2026 Backblaze's pages said: no card to sign up, the first 10 GB stored free,
+then USD 6.95 per TB a month, and downloads free up to three times what you store. The site
+stops accepting uploads at 9 GB. Check the current terms, and look at **Caps & Alerts** in
+your account.
+
+1. Create a B2 account. You pick a **region** now and cannot change it later. For people in
+   Vietnam, take US West.
+2. **Buckets → Create a Bucket**. Keep it **Private** and leave **Object Lock** off.
+3. On the bucket, open **Lifecycle Settings** and choose **Keep only the last version**. This
+   is a second safety net; the site already removes every version when it deletes.
+4. **Application Keys → Add a New Application Key**. Allow that one bucket, **Read and
+   Write**. Copy the `keyID` and the `applicationKey`: the key is shown once. Do not use the
+   master key; it does not work here.
+5. Cloudflare → your Worker → **Settings → Variables and Secrets**. Add six entries, each of
+   type **Secret** (a plain variable would be removed by the next deploy):
+
+   | Name | Value |
+   | --- | --- |
+   | `STORAGE_PROVIDER` | `b2` |
+   | `B2_ENDPOINT` | The bucket's endpoint, such as `https://s3.us-west-004.backblazeb2.com` |
+   | `B2_REGION` | The middle part of the endpoint, such as `us-west-004` |
+   | `B2_BUCKET` | The bucket's name |
+   | `B2_KEY_ID` | The `keyID` |
+   | `B2_APPLICATION_KEY` | The `applicationKey` |
+
+   Never put these in a file on GitHub, and do not send them to anyone, Claude included.
+6. After the deploy, open **Dashboard → Video storage → Test storage**. Every line must show
+   ✓. A line with ✗ says why.
+7. Open **Videos**, upload a clip, play it and move along the time bar, tap **Transcribe** and
+   **Save key frames**, then delete it. The bucket should be empty again. Then try one large
+   video, close to 300 MB.
+
+Do not change `B2_BUCKET` or `B2_ENDPOINT` while videos are stored: the site would look in the
+new bucket, and the old files would stay behind. Delete the videos first.
+
+Each storage test writes one `SignatureDoesNotMatch` line to the Worker's logs. That is the
+check that a wrong key is refused.
+
+### 11b. Cloudflare R2
+
+Leave `STORAGE_PROVIDER` unset, or set it to `r2`.
 
 **Read first.** Turning on R2 asks for a payment card, and Cloudflare may check the card with
 a small temporary hold. R2 is free up to 10 GB stored, 1 million writes and 10 million reads a
@@ -217,11 +264,18 @@ The site stops accepting uploads at 9 GB. Check R2's current terms before you en
    `videomcp-media`.
 5. Retry the last build (or make any small edit on GitHub). The deploy log must not say
    `R2_BUCKET is not set`.
-6. On the site, open **Videos**, upload a short clip, then tap **Transcribe** and
-   **Save key frames**.
 
-Transcripts use Cloudflare Workers AI (Whisper). Nothing to set up: it is part of the deploy.
-On the free plan it stops at a daily allowance, about 200 minutes of sound for the whole site,
+### Changing from R2 to B2
+
+Each video remembers which store holds it. After the switch, new videos go to B2, and the ones
+already in R2 stay there: they play, and are deleted on time, as long as `R2_BUCKET` stays
+set. Nothing is copied or moved. Remove `R2_BUCKET` only when the last R2 video is gone, at
+most 7 days later.
+
+### Limits
+
+Transcripts use Cloudflare Workers AI (Whisper), which is part of the deploy. On the free
+plan it stops at a daily allowance, about 200 minutes of sound for the whole site,
 and starts again at 07:00 Vietnam time. One person can use 45 minutes a day.
 
 Limits you can change in the D1 console:
@@ -234,7 +288,7 @@ UPDATE app_settings SET value = 2700 WHERE key = 'transcribe_user_daily_seconds'
 ```
 
 A new number of days applies to videos uploaded after the change. If you keep files longer
-than 7 days, lengthen the bucket's lifecycle rule too.
+than 7 days on R2, lengthen the bucket's lifecycle rule too.
 
 **Selling extra storage** is off. To start: **Dashboard → Video storage → Start selling at
 these prices**. See [pricing](PRICING.md#video-storage).
@@ -244,8 +298,8 @@ these prices**. See [pricing](PRICING.md#video-storage).
 The website and Claude connection use Cloudflare Workers, D1 and static files, which have
 free plans (Workers Free: 100,000 requests a day, 10 ms of CPU per request). Do not upgrade
 to a paid plan unless you decide to. When a free limit is reached, requests fail until it
-resets. File storage (R2) is the exception: it needs a card and charges above its free amounts
-(step 11).
+resets. File storage is billed by its own provider (step 11): B2 and R2 are free up to 10 GB,
+R2 asks for a card, and both charge above their free amounts.
 Google Cloud and FPT.AI bill you for speech above their free allowances, so voices are not
 free to run unless you offer only Piper.
 
@@ -265,7 +319,10 @@ after. If it does not, make any small edit to `README.md` on GitHub to trigger a
 | `"database": false` | Migrations did not run. Check the deploy log. |
 | Claude cannot connect | The address must end in `/mcp`. Open `<your site>/.well-known/oauth-protected-resource/mcp`: it should show JSON. |
 | "This connection request is not recognised" | Remove the connector in Claude and add it again. |
-| "Video upload is not switched on yet" | `R2_BUCKET` is missing from the **build** variables, or you have not built again since adding it. |
+| "Video upload is not switched on yet" | **Dashboard → Video storage** names what is missing for B2. For R2, `R2_BUCKET` is missing from the **build** variables, or you have not built again since adding it. |
+| Storage test: `SignatureDoesNotMatch` or `InvalidAccessKeyId` | `B2_KEY_ID` or `B2_APPLICATION_KEY` is wrong. Make a new application key and replace both. |
+| Storage test: `AccessDenied` | The key is not **Read and Write**, is for another bucket, or a B2 cap is reached. |
+| Storage test: `NoSuchBucket` or `Unreachable` | Check `B2_BUCKET` and `B2_ENDPOINT`. |
 | Deploy fails naming R2 or the bucket | R2 is not turned on, the bucket name differs, or the build's API token lacks **Workers R2 Storage: Edit**. |
 | Transcription "did not answer" again and again | Open the Worker's **Logs** and send Claude the line that starts `speech to text`. |
 | Workflow cannot push | Repository **Settings → Actions → General → Workflow permissions** → allow read and write. |
@@ -278,5 +335,6 @@ cp .dev.vars.example .dev.vars   # then edit AUTH_PEPPER
 npm run dev
 ```
 
-Workers AI has no local copy: `npm run dev` asks you to sign in to Cloudflare, and video
-upload stays off locally unless you add the R2 binding to `wrangler.jsonc` yourself.
+Workers AI has no local copy: `npm run dev` asks you to sign in to Cloudflare. Video upload
+stays off locally unless you put B2 values in `.dev.vars` or add the R2 binding to
+`wrangler.jsonc` yourself.
