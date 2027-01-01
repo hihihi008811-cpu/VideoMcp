@@ -54,6 +54,7 @@ export function Consent({ user }: { user: User }) {
       <ul>
         <li>See your Credit balance and prices</li>
         <li>See your projects and create new ones</li>
+        <li>See the videos you uploaded, with their transcripts and key frames</li>
         <li>Record that you want a video rendered (free)</li>
         <li>Search the voice library and check voice prices</li>
         <li>

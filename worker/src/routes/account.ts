@@ -5,7 +5,7 @@ import { ApiError, now, readJson } from '../lib/http';
 import { eraseUserMedia } from '../lib/media';
 import { hashClientKey, identityHash, requirePepper, verifyClientKey } from '../lib/password';
 import { rateLimit } from '../lib/rateLimit';
-import { clearSessionCookie, createSession, requireUser } from '../lib/session';
+import { clearSessionCookie, createSession, endAccess, requireUser } from '../lib/session';
 import { vietnamDay } from '../lib/vietnamTime';
 
 export const accountRoutes = new Hono<AppContext>();
@@ -45,10 +45,7 @@ accountRoutes.post('/password', async (c) => {
     c.env.DB.prepare(
       'UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?',
     ).bind(hash, salt, now(), userId),
-    c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),
-    c.env.DB.prepare(
-      'UPDATE mcp_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
-    ).bind(now(), userId),
+    ...endAccess(c.env.DB, userId),
   ]);
   await createSession(c, userId);
   return c.json({ ok: true });
@@ -74,7 +71,7 @@ accountRoutes.patch('/claude-spending', async (c) => {
 });
 
 accountRoutes.post('/sign-out-all', async (c) => {
-  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(c.get('user').id).run();
+  await c.env.DB.batch(endAccess(c.env.DB, c.get('user').id));
   clearSessionCookie(c);
   return c.json({ ok: true });
 });
@@ -98,6 +95,7 @@ accountRoutes.delete('/', async (c) => {
     'sessions',
     'mcp_tokens',
     'oauth_codes',
+    'password_resets',
     'render_demand',
     'voice_favorites',
     'voice_recent',

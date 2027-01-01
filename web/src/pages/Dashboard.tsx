@@ -33,6 +33,9 @@ export function Dashboard({ user }: { user: User }) {
         </Link>
         {user.role === 'admin' && (
           <>
+            <Link to="/admin/users" className="secondary">
+              Users
+            </Link>
             <Link to="/admin/payments" className="secondary">
               Check payments
             </Link>

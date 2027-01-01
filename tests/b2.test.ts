@@ -164,7 +164,7 @@ test('a video is uploaded to B2, keeps its Content-Type and plays through the si
     assert.equal(part.headers.get('content-range'), `bytes ${start}-${end}/1000`);
     assert.deepEqual(await bytesOf(part), Buffer.from(file.subarray(start, end + 1)));
   }
-  assert.equal((await t.send(url.replace(/sig=./, 'sig=_'))).status, 404);
+  assert.equal((await t.send(url.replace(/sig=(.)/, (_: string, c: string) => `sig=${c === '_' ? 'A' : '_'}`))).status, 404);
 });
 
 test('a range is still right when the whole file comes back', async () => {
@@ -466,4 +466,23 @@ test('the storage test works on R2 too, and only admins can run it', async () =>
     headers: { origin: ORIGIN.replace('videomcp', 'elsewhere'), cookie: t.admin.cookie },
   });
   assert.equal(outside.status, 403);
+});
+
+test('old unfinished uploads are found even when newer ones fill the first page', async () => {
+  const t = await onB2();
+  const put = (id: string, days: number) =>
+    b2.uploads.set(id, {
+      key: `media/u/${id}/video`,
+      type: '',
+      parts: new Map(),
+      started: Date.now() - days * 86_400_000,
+    });
+  put('young-1', 0);
+  put('young-2', 0);
+  put('young-3', 0);
+  put('old-1', 3);
+  put('old-2', 3);
+  b2.control.pageSize = 2;
+  await cleanupMedia(t.env);
+  assert.deepEqual([...b2.uploads.keys()], ['young-1', 'young-2', 'young-3']);
 });

@@ -13,7 +13,8 @@ import {
   resourceUrl,
   revokeConnection,
 } from '../lib/oauth';
-import { rateLimit } from '../lib/rateLimit';
+import { requirePepper } from '../lib/password';
+import { ipKey, rateLimit } from '../lib/rateLimit';
 import { requireUser } from '../lib/session';
 
 const originOf = (url: string) => new URL(url).origin;
@@ -77,11 +78,10 @@ oauthRoutes.onError((error, c) => {
   return c.json({ error: 'server_error' }, 500);
 });
 
-// Claude reaches every user through a few shared addresses, so these limits are high.
-const ip = (header: string | undefined) => header ?? 'unknown';
-
 oauthRoutes.post('/register', async (c) => {
-  await rateLimit(c.env.DB, `oauth-register:${ip(c.req.header('cf-connecting-ip'))}`, 300, 3600);
+  // Claude reaches every user through a few shared addresses, so these limits are high.
+  const ip = await ipKey(c, requirePepper(c.env));
+  await rateLimit(c.env.DB, `oauth-register:${ip}`, 300, 3600);
   const body: unknown = await c.req.json().catch(() => null);
   if (typeof body !== 'object' || body === null) {
     throw new OAuthError('invalid_client_metadata', 'Send the client metadata as JSON.');
@@ -95,6 +95,8 @@ oauthRoutes.post('/token', async (c) => {
   }
   const params = new URLSearchParams(await c.req.text());
   const clientId = (params.get('client_id') ?? '').slice(0, 64);
+  // The client ID is chosen by the caller, so the address is counted too.
+  await rateLimit(c.env.DB, `oauth-token-ip:${await ipKey(c, requirePepper(c.env))}`, 600, 60);
   await rateLimit(c.env.DB, `oauth-token:${clientId}`, 30, 60);
   return c.json(await grantToken(c.env.DB, originOf(c.req.url), params));
 });

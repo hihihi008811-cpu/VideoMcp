@@ -409,3 +409,26 @@ test('Claude gets the key frames of a video kept in Backblaze B2', async () => {
     restore();
   }
 });
+
+test('signing out everywhere also disconnects Claude', async () => {
+  const t = await setup();
+  const { client, provider } = await connect(t);
+  await client.listTools();
+  const token: string = provider.state_.tokens.access_token;
+  assert.ok(await verifyAccessToken(t.d1, ORIGIN, token));
+  assert.equal((await t.web('POST', '/api/account/sign-out-all', t.cookie)).status, 200);
+  assert.equal(await verifyAccessToken(t.d1, ORIGIN, token), null);
+});
+
+test('registering a client stores no raw address', async () => {
+  const t = await setup();
+  const response = await t.send(`${ORIGIN}/oauth/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.7' },
+    body: JSON.stringify(claudeProvider().clientMetadata),
+  });
+  assert.equal(response.status, 201);
+  const buckets = t.sqlite.prepare('SELECT bucket FROM rate_limits').all() as { bucket: string }[];
+  assert.ok(buckets.some((row) => row.bucket.startsWith('oauth-register:')));
+  assert.ok(!buckets.some((row) => row.bucket.includes('198.51.100.7')));
+});

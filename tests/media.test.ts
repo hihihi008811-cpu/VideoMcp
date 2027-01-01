@@ -62,7 +62,7 @@ test('a video is uploaded in parts, listed and played through a signed link', as
   assert.match(download.headers.get('content-disposition')!, /^attachment; .*Ch%E1%BB%A3/);
   await download.arrayBuffer();
 
-  assert.equal((await t.send(media.videoUrl.replace(/sig=./, 'sig=_'))).status, 404);
+  assert.equal((await t.send(media.videoUrl.replace(/sig=(.)/, (_: string, c: string) => `sig=${c === '_' ? 'A' : '_'}`))).status, 404);
   assert.equal((await t.send(media.videoUrl.replace(/exp=\d+/, 'exp=1'))).status, 404);
   assert.equal((await t.send(media.videoUrl.replace('/video?', '/frame-0?'))).status, 404);
 

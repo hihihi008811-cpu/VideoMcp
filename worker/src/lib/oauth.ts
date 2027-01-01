@@ -5,6 +5,7 @@ import { MCP_PATH, SCOPE, type Connection, type ConsentRequest } from '../../../
 import { cleanName } from '../../../shared/validation';
 import { randomToken, sha256 } from './crypto';
 import { ApiError, now } from './http';
+import { rateLimit } from './rateLimit';
 
 const ACCESS_SECONDS = 60 * 60;
 const REFRESH_SECONDS = 30 * 86_400;
@@ -85,6 +86,8 @@ export async function registerClient(db: D1Database, body: Record<string, unknow
   const given = typeof body.client_name === 'string' ? body.client_name.slice(0, 80) : '';
   const clientName = cleanName(given) ?? 'Unnamed app';
   const clientId = crypto.randomUUID();
+  // Counted only for requests that would be stored, so junk cannot use it up.
+  await rateLimit(db, 'oauth-register:all', 2000, 86_400);
   await db
     .prepare(
       `INSERT INTO oauth_clients (client_id, client_name, redirect_uris_json, registration_type,

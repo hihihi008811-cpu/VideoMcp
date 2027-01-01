@@ -82,6 +82,19 @@ server.
 - **Everything about a video is deleted together** after 7 days, or when the person says so
   or deletes their account.
 
+## Accounts and admin tools
+
+- **Password reset is by a link an admin makes.** There is no email service. The link works
+  once, for an hour; only a hash of its token is stored, and the token sits after `#` so it is
+  not sent in the address. It cannot be made for an admin account.
+- **Suspending, or signing out everywhere, also disconnects Claude**: sessions, waiting
+  approval codes and tokens end together.
+- **Admin changes are recorded** in `admin_actions`, in the same batch as the change. Credit
+  corrections are ledger entries of type `adjustment`, applied once per request, never below
+  zero.
+- **Sign-in limits:** 10 tries per network and email, 30 per email, 20 per network, each in 15
+  minutes, so one network cannot lock a person out.
+
 ## Planned design (not built)
 
 - Claude refers to videos by asset ID; video files do not pass through the chat.

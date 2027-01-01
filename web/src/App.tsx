@@ -17,6 +17,8 @@ import { Projects } from './pages/Projects';
 import { Settings } from './pages/Settings';
 import { TopUp } from './pages/TopUp';
 import { Usage } from './pages/Usage';
+import { AdminUsers } from './pages/AdminUsers';
+import { ResetPassword } from './pages/ResetPassword';
 import { VideoPage } from './pages/Video';
 import { Videos } from './pages/Videos';
 import { VoiceStudio } from './pages/Voice';
@@ -39,6 +41,7 @@ const PRIVATE = [
   '/admin/vps',
   '/admin/payments',
   '/admin/voices',
+  '/admin/users',
 ];
 
 export function App() {
@@ -77,6 +80,8 @@ export function App() {
   function page() {
     if (path === '/') return <Landing signedIn={Boolean(user)} />;
     if (path === '/docs') return <Docs />;
+    // Works signed in or out: the link is the permission.
+    if (path === '/reset') return <ResetPassword />;
     // Claude sends people here. The address carries the request, so it never changes.
     if (path === '/oauth/authorize') {
       if (user) return <Consent user={user} />;
@@ -109,6 +114,7 @@ export function App() {
       if (path === '/admin/vps') return <AdminVps />;
       if (path === '/admin/payments') return <AdminPayments />;
       if (path === '/admin/voices') return <AdminVoices />;
+      if (path === '/admin/users') return <AdminUsers />;
       return <Settings user={user} onUser={setUser} />;
     }
     return (

@@ -1,4 +1,12 @@
+import type { Context } from 'hono';
+import type { AppContext } from '../env';
+import { hmac } from './crypto';
 import { ApiError, now } from './http';
+
+/** A keyed hash of the caller's address, so raw IPs are never stored. */
+export function ipKey(c: Context<AppContext>, pepper: string): Promise<string> {
+  return hmac(pepper, `ip:${c.req.header('cf-connecting-ip') ?? 'unknown'}`);
+}
 
 /** Fixed-window counter. The single upsert makes counting atomic in D1. */
 export async function rateLimit(

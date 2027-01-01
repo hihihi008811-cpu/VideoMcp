@@ -293,6 +293,21 @@ than 7 days on R2, lengthen the bucket's lifecycle rule too.
 **Selling extra storage** is off. To start: **Dashboard → Video storage → Start selling at
 these prices**. See [pricing](PRICING.md#video-storage).
 
+## 12. Admin tools
+
+**Dashboard → Users** (admin only):
+
+- Search accounts by email or name.
+- **Change Credits** adds or removes bought Credits, with a reason. Use it to fix a wrong or
+  double transfer.
+- **Suspend** signs the person out, disconnects Claude and blocks sign-in. **Restore** lets
+  them sign in again.
+- **Password reset link** is for someone who forgot their password. Check that it is really
+  them before you make it, and send it only to them. Anyone with the link can set the
+  password. It works once, for an hour.
+
+Admin accounts cannot be suspended or reset here. Keep your own password safe.
+
 ## Staying at 0 VND
 
 The website and Claude connection use Cloudflare Workers, D1 and static files, which have
@@ -313,6 +328,7 @@ after. If it does not, make any small edit to `README.md` on GitHub to trigger a
 
 | What you see | What to do |
 | --- | --- |
+| Someone forgot their password | **Dashboard → Users** → their account → **Password reset link**. |
 | `Set the D1_DATABASE_ID build variable` | Add it under the Worker's **build** settings, not runtime secrets. |
 | Authorization error at the D1 migration step | Edit the build's API token in your Cloudflare profile and add **D1: Edit**. Retry. |
 | `"authConfigured": false` | `AUTH_PEPPER` is missing or shorter than 32 characters. |

@@ -525,6 +525,16 @@ button[aria-pressed='true'] {
 summary {
   cursor: pointer;
   min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.search {
+  margin-bottom: 1rem;
+}
+
+.rows li p {
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
 }
 
 /* The emotion tag buttons: many, so smaller. */

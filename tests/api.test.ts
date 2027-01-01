@@ -308,3 +308,14 @@ test('deleting and registering again does not refill today’s Credits', async (
   const other = await register('b@example.com', '203.0.113.9');
   assert.equal((await call('GET', '/api/credits', { cookie: other })).data.wallet.daily, 100);
 });
+
+test('one network cannot lock another person out of signing in', async () => {
+  const t = setup();
+  await t.register('a@example.com');
+  const login = (clientKey: string, ip: string) =>
+    t.call('POST', '/api/auth/login', { body: { email: 'a@example.com', clientKey }, ip });
+  let last = 0;
+  for (let i = 0; i < 15; i++) last = (await login(OTHER_KEY, '198.51.100.9')).status;
+  assert.equal(last, 429);
+  assert.equal((await login(KEY, '203.0.113.50')).status, 200);
+});

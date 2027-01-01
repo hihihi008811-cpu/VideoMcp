@@ -70,6 +70,7 @@ export async function preview(env: Env, userId: string, voiceId: unknown): Promi
 
   // New samples cost the owner money, so they are limited per person and in total.
   await rateLimit(env.DB, `preview:${userId}`, 20, 600);
+  await rateLimit(env.DB, `preview-day:${userId}`, 50, 86_400);
   await rateLimit(env.DB, 'preview:all', 500, 86_400);
   const audio = await speak(() =>
     synthesize(env, {

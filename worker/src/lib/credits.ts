@@ -397,6 +397,39 @@ export function purchaseStatements(
   return { entryId, statements };
 }
 
+/** An admin's correction to bought Credits, once per request. It never goes below zero. */
+export function adjustStatements(
+  db: D1Database,
+  userId: string,
+  amount: number,
+  requestId: string,
+  at: number,
+): { entryId: string; key: string; statements: D1PreparedStatement[] } {
+  const entryId = crypto.randomUUID();
+  const key = `adjust:${requestId}`;
+  const statements = [
+    ...resetStatements(db, userId, at),
+    db
+      .prepare(
+        `INSERT INTO credit_ledger (id, user_id, bucket, amount, balance_after, entry_type,
+           reference_type, reference_id, idempotency_key, created_at)
+         SELECT ?1, user_id, 'purchased', ?3, purchased_balance + ?3, 'adjustment', 'admin', ?4,
+           ?5, ?6
+         FROM credit_wallets WHERE user_id = ?2 AND purchased_balance + ?3 >= 0
+         ON CONFLICT (idempotency_key) DO NOTHING`,
+      )
+      .bind(entryId, userId, amount, requestId, key, at),
+    db
+      .prepare(
+        `UPDATE credit_wallets
+         SET purchased_balance = purchased_balance + ?3, version = version + 1, updated_at = ?4
+         WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM credit_ledger WHERE id = ?1)`,
+      )
+      .bind(entryId, userId, amount, at),
+  ];
+  return { entryId, key, statements };
+}
+
 /** Adds bought Credits once per payment reference. Payments go through lib/payments.ts. */
 export async function grantPurchased(
   db: D1Database,

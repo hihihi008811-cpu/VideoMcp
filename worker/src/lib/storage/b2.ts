@@ -63,6 +63,7 @@ const folder = (key: string) => key.slice(0, key.lastIndexOf('/') + 1);
 const MOST_FOLDERS = 10;
 /** Old unfinished uploads cancelled per cleanup run, to stay inside the call limit. */
 const ABORTS_PER_RUN = 10;
+const LIST_PAGES = 3;
 
 function listPrefixes(keys: string[]): string[] {
   const folders = [...new Set(keys.map(folder))];
@@ -290,18 +291,28 @@ export function b2Storage(config: B2Config) {
     },
 
     async abortUnfinished(prefix, before) {
-      const xml = (await text('list uploads', 'GET', {
-        query: [['uploads', ''], ['prefix', prefix], ['max-uploads', '100']],
-      }))!;
-      const old = blocks(xml, 'Upload')
-        .map((entry) => ({
-          key: tag(entry, 'Key'),
-          uploadId: tag(entry, 'UploadId'),
-          started: Date.parse(tag(entry, 'Initiated') ?? ''),
-        }))
-        .filter((upload) => upload.key && upload.uploadId && upload.started < before * 1000)
-        .slice(0, ABORTS_PER_RUN);
-      for (const upload of old) await storage.abortMultipart(upload.key!, upload.uploadId!);
+      const old: { key: string; uploadId: string }[] = [];
+      let from: [string, string][] = [];
+      // Newer uploads can fill a page, so read on; a few pages, as calls are limited.
+      for (let page = 0; page < LIST_PAGES && old.length < ABORTS_PER_RUN; page++) {
+        const xml = (await text('list uploads', 'GET', {
+          query: [['uploads', ''], ['prefix', prefix], ['max-uploads', '100'], ...from],
+        }))!;
+        for (const entry of blocks(xml, 'Upload')) {
+          const key = tag(entry, 'Key');
+          const uploadId = tag(entry, 'UploadId');
+          const started = Date.parse(tag(entry, 'Initiated') ?? '');
+          if (key && uploadId && started < before * 1000) old.push({ key, uploadId });
+        }
+        if (tag(xml, 'IsTruncated') !== 'true') break;
+        from = [
+          ['key-marker', tag(xml, 'NextKeyMarker') ?? ''],
+          ['upload-id-marker', tag(xml, 'NextUploadIdMarker') ?? ''],
+        ];
+      }
+      for (const upload of old.slice(0, ABORTS_PER_RUN)) {
+        await storage.abortMultipart(upload.key, upload.uploadId);
+      }
     },
   };
 

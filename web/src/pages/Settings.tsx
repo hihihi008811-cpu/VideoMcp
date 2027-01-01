@@ -110,6 +110,7 @@ export function Settings(props: { user: User; onUser: (user: User | null) => voi
       </p>
 
       <h2>Sign out</h2>
+      <p className="muted">“Sign out everywhere” also disconnects Claude.</p>
       <ErrorText>{session.error}</ErrorText>
       <p className="actions">
         <button

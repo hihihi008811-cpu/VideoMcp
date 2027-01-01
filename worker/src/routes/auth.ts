@@ -1,21 +1,16 @@
 import { Hono } from 'hono';
-import type { Context } from 'hono';
 import type { User } from '../../../shared/api';
 import { cleanName, isClientKey, isEmail, normalizeEmail } from '../../../shared/validation';
 import type { AppContext } from '../env';
+import { resetEmail, consumeResetLink } from '../lib/admin';
 import { constantTimeEqual, hmac, sha256 } from '../lib/crypto';
 import { ApiError, now, readJson } from '../lib/http';
 import { hashClientKey, identityHash, requirePepper, verifyClientKey } from '../lib/password';
-import { rateLimit } from '../lib/rateLimit';
+import { ipKey, rateLimit } from '../lib/rateLimit';
 import { createSession, destroySession, requireUser } from '../lib/session';
 import { vietnamDay } from '../lib/vietnamTime';
 
 export const authRoutes = new Hono<AppContext>();
-
-/** A keyed hash of the caller's address, so raw IPs are never stored. */
-function ipKey(c: Context<AppContext>, pepper: string) {
-  return hmac(pepper, `ip:${c.req.header('cf-connecting-ip') ?? 'unknown'}`);
-}
 
 function readCredentials(body: Record<string, unknown>) {
   const email = typeof body.email === 'string' ? normalizeEmail(body.email) : '';
@@ -79,8 +74,13 @@ authRoutes.post('/register', async (c) => {
 authRoutes.post('/login', async (c) => {
   const pepper = requirePepper(c.env);
   const { email, clientKey } = readCredentials(await readJson(c));
-  await rateLimit(c.env.DB, `login-ip:${await ipKey(c, pepper)}`, 20, 900);
-  await rateLimit(c.env.DB, `login-email:${await hmac(pepper, `email:${email}`)}`, 10, 900);
+  const ip = await ipKey(c, pepper);
+  const who = await hmac(pepper, `email:${email}`);
+  await rateLimit(c.env.DB, `login-ip:${ip}`, 20, 900);
+  // Per network first: one network stops at 10 tries, so it cannot use up the count for
+  // an email and lock its owner out.
+  await rateLimit(c.env.DB, `login-pair:${ip}:${who}`, 10, 900);
+  await rateLimit(c.env.DB, `login-email:${who}`, 30, 900);
 
   const row = await c.env.DB.prepare(
     `SELECT id, email, display_name AS displayName, role, password_hash AS hash, password_salt AS salt
@@ -103,6 +103,26 @@ authRoutes.post('/login', async (c) => {
     role: row.role,
   };
   return c.json({ user });
+});
+
+// A link an admin made for someone who forgot their password.
+authRoutes.post('/reset/check', async (c) => {
+  const pepper = requirePepper(c.env);
+  const body = await readJson(c);
+  await rateLimit(c.env.DB, `reset:${await ipKey(c, pepper)}`, 20, 900);
+  return c.json({ email: await resetEmail(c.env.DB, body.token) });
+});
+
+authRoutes.post('/reset', async (c) => {
+  const pepper = requirePepper(c.env);
+  const body = await readJson(c);
+  await rateLimit(c.env.DB, `reset:${await ipKey(c, pepper)}`, 20, 900);
+  if (!isClientKey(body.clientKey)) {
+    throw new ApiError(400, 'invalid_key', 'The password could not be processed. Reload the page.');
+  }
+  // No session is made: this browser may be signed in as someone else.
+  await consumeResetLink(c.env.DB, body.token, await hashClientKey(pepper, body.clientKey));
+  return c.json({ ok: true });
 });
 
 authRoutes.post('/logout', async (c) => {

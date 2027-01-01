@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppContext } from '../env';
+import { adjustCredits, adminPeople, createResetLink, setStatus } from '../lib/admin';
 import { ApiError, readJson } from '../lib/http';
 import { adminOrders, approveOrder, rejectOrder, reviewHistory } from '../lib/payments';
 import {
@@ -91,6 +92,33 @@ adminRoutes.post('/payments/:id/reject', async (c) => {
   const body = await readJson(c);
   await rejectOrder(c.env.DB, c.req.param('id'), c.get('user').id, body.reason);
   return c.json(await paymentsView(c.env.DB));
+});
+
+adminRoutes.get('/users', async (c) => c.json(await adminPeople(c.env.DB, c.req.query('q'))));
+
+adminRoutes.post('/users/:id/status', async (c) => {
+  const body = await readJson(c);
+  await setStatus(c.env.DB, c.get('user').id, c.req.param('id'), {
+    status: body.status,
+    reason: body.reason,
+  });
+  return c.json({ ok: true });
+});
+
+adminRoutes.post('/users/:id/reset-link', async (c) =>
+  c.json(
+    await createResetLink(c.env.DB, c.get('user').id, c.req.param('id'), new URL(c.req.url).origin),
+  ),
+);
+
+adminRoutes.post('/users/:id/credits', async (c) => {
+  const body = await readJson(c);
+  await adjustCredits(c.env.DB, c.get('user').id, c.req.param('id'), {
+    amount: body.amount,
+    reason: body.reason,
+    requestId: body.requestId,
+  });
+  return c.json({ ok: true });
 });
 
 adminRoutes.get('/voices', async (c) => c.json(await adminVoices(c.env)));

@@ -1,16 +1,33 @@
 # Project manifest
 
-Last updated: 2026-12-30
+Last updated: 2027-01-01
 
 ## Current phase
 
-Phase 6 (video upload and analysis) is deployed. R2 was never turned on, so no video was
-stored. **Storage is moving to Backblaze B2: written and passing mock tests, not yet run
-against real B2.** It counts as done only after the owner's storage test passes
-([DEPLOY.md](docs/DEPLOY.md), step 11a).
+**Phase 9 (security review, admin tools, end-to-end test, docs) is written and passes mock
+tests; not yet deployed.** The owner put it before Phase 7 on 2027-01-01.
 
-Phases 1 to 5, manual QR payments and emotion tags are in the repository. Phase 5 was deployed
-by the owner on 2026-12-26.
+Phases 1 to 6, manual QR payments, emotion tags and Backblaze B2 storage are deployed.
+
+## Phase 7, postponed
+
+Owner, 2027-01-01: wanted when editing is built: cut and join clips, burn subtitles into the
+picture, add a generated voice-over, reframe between 9:16 and 16:9. **How to render is not
+decided:** on the person's phone (no cost), or on a VPS once the policy below allows one.
+
+## Phase 9
+
+- Three separate agents reviewed sign-in and the Claude connection, money and admin, and
+  uploads, storage and voice. No serious finding. Fixed: one network could lock a person out
+  of signing in; "Sign out everywhere" left Claude connected; the approval screen did not say
+  Claude can see videos; a raw IP was stored for client registration; weak limits on the
+  open OAuth endpoints; one account could use all voice previews; failed transcriptions could
+  be retried without limit; the B2 sweep read only the first 100 unfinished uploads.
+- Added: **Dashboard → Users** (`migrations/0013`, `worker/src/lib/admin.ts`).
+- Checks: 165 automated tests, including one that follows a person from sign-up to account
+  deletion on the B2 stand-in. A phone-sized browser run covered the user tools, the reset
+  link, suspend and restore. Type check with stand-in types.
+- **Not verified:** nothing of Phase 9 has run on real Cloudflare.
 
 ## Phase 6 decisions
 
@@ -35,7 +52,10 @@ adapter and the R2 code; do not copy R2 files; Gcore CDN is not part of this ste
   signature; the signing also matches AWS's published examples. A phone-sized browser run used
   the stand-in. A separate agent reviewed the change; fixed: a large expiry batch could list
   the whole bucket, and one file that could not be deleted held back the others.
-- **Not verified:** real B2; CPU time on real Workers; a video near 300 MB.
+- **Run on real B2:** the storage test passed 9 of 9 (2026-12-31). The owner uploaded, played,
+  transcribed and saved key frames of a video, and a 250 MB video was stored.
+- **Not verified:** automatic deletion on B2 (the 250 MB video is due 2027-01-07 08:28
+  Vietnam time); CPU time on real Workers.
 - **Limits:** a row records `b2`, not the bucket, so `B2_BUCKET` must not change while videos
   are stored. With a video's store not configured, deleting it (and its owner's account) is
   refused, so that no file is left without a record. This also applies to R2 now. The cleanup
@@ -127,7 +147,6 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
 - The type check with real types runs in the GitHub workflow.
 - Tests used Hono 4.13.18, React 19.2.8, `@modelcontextprotocol/server` 2.3.1, zod 4.6.7,
   esbuild 0.28.2, TypeScript 6.0.3 and tsx 4.23.12.
-- The sign-in code has had **no independent review**.
 
 ## Completed
 
@@ -155,7 +174,6 @@ No code in this version sets it to 1: that step belongs to phase 7, when a serve
 | --- | --- |
 | 7 | Render worker, queues, timeline editor, jobs page. **Server only under the policy above** |
 | 8 | Director workflow and confirmation step |
-| 9 | Security review, general admin tools, end-to-end tests, final docs |
 
 B2 and R2 stay free below 10 GB; the site stops at 9 GB (rule 7). R2 needs a payment card.
 
@@ -187,14 +205,22 @@ optionally Backblaze B2 or Cloudflare R2, Google Cloud Text-to-Speech, Gemini an
 - Deleting an account removes its render requests, so demand history can shrink.
 - Anyone can register an OAuth client, but only with Claude's callback or a local address.
 - With automatic crediting on, a delivery SePay gives up on is not credited automatically.
-- Wrong, duplicate and excess transfers need a manual refund. Do not edit balances by hand.
+- Wrong, duplicate and excess transfers need a manual refund or a Credit correction under
+  **Users**. Do not edit balances by hand.
 - Selling prepaid Credits may carry tax, invoicing and refund duties. Not researched.
 - Network-based eligibility can affect real users who share a mobile network address.
 - A few heavy users can use up the shared free budget for that day.
-- **No email verification or password reset.**
+- **No email verification.** A forgotten password needs a link from an admin.
 - History cursors reveal roughly how many records exist across all users.
 - Minimum password length is checked only in the browser.
-- Someone who knows an email can trigger that account's 15-minute sign-in limit.
+- Someone with three or more networks who knows an email can still use up its 15-minute
+  sign-in limit.
+- Registration tells whether an email already has an account. Hiding that needs email.
+- **Claude's spending approval is Claude asking you.** The server cannot tell that you said
+  yes; the Settings switch (off by default) and the daily limit are the real guards.
+- An admin can approve an order they rejected earlier, on purpose.
+- An admin can add Credits to any account, their own too. It is recorded.
+- A suspended person's download links keep working until they expire (up to an hour).
 - Video length, width and height are what the browser reports. A false length lowers the price
   but also limits how much sound is transcribed to that length plus 2 seconds.
 - The rights tick box is the only check that a person may use a video.

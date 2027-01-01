@@ -173,14 +173,20 @@ export function fakeB2() {
     }
     if (operation === 'ListMultipartUploads') {
       const prefix = q.get('prefix') ?? '';
-      const list = [...uploads]
-        .filter(([, upload]) => upload.key.startsWith(prefix))
+      const all = [...uploads].filter(([, upload]) => upload.key.startsWith(prefix));
+      const from = all.findIndex(([id]) => id === q.get('upload-id-marker')) + 1;
+      const page = all.slice(from, from + control.pageSize);
+      const more = from + page.length < all.length;
+      const next = more
+        ? `<NextKeyMarker>${page.at(-1)![1].key}</NextKeyMarker><NextUploadIdMarker>${page.at(-1)![0]}</NextUploadIdMarker>`
+        : '';
+      const list = page
         .map(
           ([id, upload]) =>
             `<Upload><Key>${upload.key}</Key><UploadId>${id}</UploadId><Initiated>${new Date(upload.started).toISOString()}</Initiated></Upload>`,
         )
         .join('');
-      return xml(`<ListMultipartUploadsResult>${list}<IsTruncated>false</IsTruncated></ListMultipartUploadsResult>`);
+      return xml(`<ListMultipartUploadsResult>${list}<IsTruncated>${more}</IsTruncated>${next}</ListMultipartUploadsResult>`);
     }
     if (operation === 'ListObjectVersions') {
       const prefix = q.get('prefix') ?? '';

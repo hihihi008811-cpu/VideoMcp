@@ -70,6 +70,7 @@ export function AuthPage(props: {
           {busy ? 'Checking password…' : register ? 'Create account' : 'Sign in'}
         </button>
       </form>
+      {!register && <p className="muted small">Forgot your password? Ask the site owner for a reset link.</p>}
       <p className="muted">
         {register ? 'Already have an account? ' : 'New here? '}
         {props.stay ? (

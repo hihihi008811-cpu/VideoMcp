@@ -40,6 +40,7 @@ tests/       Tests over Node's built-in SQLite
 | --- | --- |
 | `GET /api/health`, `GET /api/status` | Setup check and feature status |
 | `POST /api/auth/register`, `login`, `logout` · `GET /api/auth/me` | Sign-in |
+| `POST /api/auth/reset/check`, `reset` | Use a password reset link |
 | `GET, POST /api/projects` · `GET, PATCH, DELETE /api/projects/:id` | Projects |
 | `PATCH /api/account/profile` · `POST /api/account/password`, `sign-out-all` | Settings |
 | `DELETE /api/account` | Delete account |
@@ -48,6 +49,7 @@ tests/       Tests over Node's built-in SQLite
 | `GET /api/payments` · `POST /api/payments/orders` · `GET /api/payments/orders/:id` | Top-up |
 | `POST /api/payments/orders/:id/claim` | "I have transferred" (adds nothing) |
 | `GET /api/admin/payments` · `POST /api/admin/payments/:id/approve`, `reject` | Admin only |
+| `GET /api/admin/users` · `POST /api/admin/users/:id/status`, `reset-link`, `credits` | Admin only: accounts |
 | `POST /api/webhooks/sepay` | Signed SePay notification (off by default) |
 | `GET /api/voices`, `/facets`, `/one` · `PUT /api/voices/favorite` · `POST /api/voices/used` | Voice library |
 | `POST /api/voices/preview`, `/speech` · `GET /api/voices/clips`, `/clips/:id` | Listen and generate |
@@ -80,4 +82,4 @@ UPDATE app_settings SET value = 50 WHERE key = 'daily_credits';
 ```
 
 A new allowance applies from each user's next daily reset. Do not edit wallet balances by
-hand: the ledger would no longer add up.
+hand: the ledger would no longer add up. Use **Dashboard → Users → Change Credits** instead.

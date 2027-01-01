@@ -42,6 +42,17 @@ export async function destroySession(c: Context<AppContext>): Promise<void> {
   clearSessionCookie(c);
 }
 
+/** Signs a person out of every browser and disconnects Claude. */
+export function endAccess(db: D1Database, userId: string): D1PreparedStatement[] {
+  return [
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM oauth_codes WHERE user_id = ?').bind(userId),
+    db
+      .prepare('UPDATE mcp_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+      .bind(now(), userId),
+  ];
+}
+
 /** Signed-in routes. Changes are counted per person in `bucket`, so uploads have room of their own. */
 export const signedIn = (bucket: string, writesPerMinute: number) =>
   createMiddleware<AppContext>(async (c, next) => {

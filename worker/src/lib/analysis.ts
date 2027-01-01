@@ -251,6 +251,8 @@ export async function transcribePart(
     .bind(assetId, index)
     .first<{ startMs: number; ms: number; heard: number }>();
   if (!(have?.heard && have.startMs === startMs && have.ms === ms)) {
+    // A failed call gives its time back, so the calls themselves are counted too.
+    await rateLimit(db, `speech-calls:${userId}`, 500, 86_400);
     // What was paid for is the most sound that can be transcribed. The chunk takes its
     // place before the model is asked, so chunks sent together cannot pass the total.
     const claimed = await db
